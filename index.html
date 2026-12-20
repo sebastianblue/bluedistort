@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#eeeade">
+<meta name="description" content="Download Brackish II and get the Porta Warp source. Guitar Audio Units for Logic Pro by Sebastian Blue. Hear all 12 Brackish II presets.">
+<title>bluedistort — Guitar Audio Units by Sebastian Blue</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%231c40cb'/%3E%3Cpath d='M4 20Q12 0 20 20T36 20M4 26Q12 6 20 26T36 26' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<style>
+:root{--paper:#f5f2e9;--ink:#142144;--blue:#193dcc;--rule:#a8a99e;--orange:#ea5b2c}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--paper);color:var(--ink);font:16px/1.45 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:0 clamp(18px,5vw,80px);max-width:1540px}
+a{color:inherit;text-underline-offset:3px}
+a:hover,summary:hover{color:var(--blue)}
+button,select,summary,input{cursor:pointer}
+:focus-visible{outline:3px solid var(--orange);outline-offset:4px}
+header,footer,.row,.model,.action,.player,header a,h1{display:flex;align-items:center}
+header,footer,.row{justify-content:space-between;gap:10px}
+header{padding:28px 0 24px;border-bottom:4px solid var(--blue);color:var(--blue)}
+h1,h2,p{margin:0}
+h1{font:bold italic clamp(42px,5.7vw,86px)/.95 "Helvetica Neue",Arial,sans-serif;letter-spacing:-.085em;-webkit-text-stroke:.026em}
+h1 svg{width:1.1em;height:.8em;margin-right:.13em}
+.meta,footer,header a,summary,.action small{font:600 12px/1.4 "SFMono-Regular",Consolas,"Liberation Mono",monospace;text-transform:uppercase;letter-spacing:.045em}
+header a{gap:6px;text-decoration:none;border-bottom:1px solid}
+header a:hover{border-bottom-width:2px}
+.by{margin:0 auto 0 2.6vw;border-left:1px solid;padding-left:2.6vw;line-height:1.6}
+main{display:grid;grid-template-columns:1fr 1fr}
+article{min-width:0;padding:24px 3vw 30px 0}
+article+article{border-left:1px solid var(--rule);padding:24px 0 30px 3vw}
+.model{gap:10px;color:var(--blue)}
+.model:before{content:'';width:9px;height:9px;background:var(--orange);border-radius:50%}
+h2{font-size:clamp(35px,3.9vw,60px);letter-spacing:-.055em;line-height:1.05;margin:10px 0 8px}
+p{font-size:clamp(16px,1.25vw,19px);line-height:1.42;letter-spacing:-.01em;max-width:56ch}
+.intro{min-height:2.84em}
+.panel{display:flex;align-items:center;justify-content:center;height:clamp(230px,24vw,365px);margin:22px 0;background:#e1dfd3;overflow:hidden}
+.panel img{display:block;width:92%;height:88%;object-fit:contain;filter:drop-shadow(0 4px 4px #091b2b40)}
+#porta .panel{background:#d8dee9}
+.action{justify-content:space-between;gap:12px;padding:16px 20px;background:var(--blue);color:white;text-decoration:none;font-weight:600;font-size:18px;letter-spacing:-.025em}
+.action:hover{background:var(--ink);color:white}
+.action svg{width:22px;height:22px}
+.action small{margin-left:auto}
+#porta .action{color:var(--blue);background:transparent;box-shadow:inset 0 0 0 2px}
+#porta .action:hover{background:var(--blue);color:white;box-shadow:none}
+.spec{margin:12px 0 20px;font-size:14px}
+details,.extra{border-top:1px solid var(--rule)}
+summary{padding:15px 0;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'+';float:right;font:22px/.75 monospace}
+details[open] summary:after{content:'−'}
+ol{padding-left:1.35em;margin:0 0 12px}
+li{margin-bottom:10px}
+code{font-size:.92em;overflow-wrap:anywhere}
+details p,li{font-size:15px}
+details p{margin-bottom:16px}
+.extra{padding-top:16px}
+.extra a,footer a{text-transform:none;letter-spacing:0}
+.player{gap:12px;margin:14px 0}
+button{background:var(--blue);color:white;border:0;border-radius:50%;width:42px;height:42px;display:grid;place-items:center;flex:none}
+button:hover{background:var(--ink)}
+button svg{width:18px;height:18px;fill:currentColor}
+select{font:inherit;max-width:48%;background:none;color:var(--blue);border:1px solid;padding:5px}
+.wave{position:relative;flex:auto;height:40px;background:linear-gradient(to right,var(--blue) var(--point,0%),#a5aac0 var(--point,0%));mask:url(wave.svg) center/100% 100%;-webkit-mask:url(wave.svg) center/100% 100%}
+.timeline{flex:1;position:relative;min-width:40px}
+input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0}
+.timeline:focus-within{outline:2px solid var(--orange);outline-offset:2px}
+audio{width:100%;margin:12px 0}
+[hidden]{display:none}
+.links{display:flex;gap:20px;flex-wrap:wrap;font-size:14px}
+footer{color:var(--blue);padding:18px 0 30px;border-top:3px solid}
+@media(min-width:761px) and (max-width:1100px){.intro{min-height:4.26em}.spec{min-height:2.9em}}
+@media(max-width:760px){
+body{max-width:620px}
+header{flex-wrap:wrap;padding:22px 0 14px}
+.by{order:3;flex-basis:100%;padding:0;border:0;margin:5px 0 0;font-size:11px}
+.by br{display:none}
+.by span:before{content:' / '}
+main{display:block}
+article,article+article{padding:22px 0 32px;border:0}
+article+article{border-top:3px solid var(--blue)}
+.panel{height:clamp(205px,63vw,320px);margin:17px 0}
+footer{flex-wrap:wrap}
+.action{font-size:17px;padding:15px}
+h1{font-size:clamp(32px,10.4vw,55px)}
+}
+</style>
+</head>
+<body>
+<header>
+<h1><svg viewBox="0 0 88 56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="6"><path d="M3 19 Q22 -9 42 19 T83 19 M3 30 Q22 2 42 30 T83 30 M3 41 Q22 13 42 41 T83 41"/></svg>bluedistort</h1>
+<div class="meta by">Guitar FX for Logic Pro<br><span>By Sebastian Blue</span></div>
+<a href="https://github.com/sebastianblue/bluedistort">GitHub ↗</a>
+</header>
+<main>
+<article id="brackish">
+<div class="row meta"><span class="model">Audio Unit / 02</span><span>v2.0.0</span></div>
+<h2>Brackish II</h2>
+<p class="intro">Bow a note, push a chord into fuzz, or send the repeats climbing in fifths. Twelve presets for a clean guitar input.</p>
+<a class="panel" href="Brackish-II.png" aria-label="Enlarge Brackish II interface"><img src="Brackish-II.png" alt="Brackish II effects panel with the Hot Input preset selected"></a>
+<a class="action" href="Brackish-II-AU.zip" download>Download for Mac <small>ZIP · 3 MB</small><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg></a>
+<p class="spec">macOS 12+ · Apple silicon and Intel · Prebuilt AU</p>
+<details>
+<summary>Install in Logic Pro</summary>
+<ol><li>Quit Logic and unzip the download. The component is ad hoc signed and has no Apple notarization.</li>
+<li>Double-click <code>Install.command</code> to install and validate. For manual setup, copy <code>Brackish-II.component</code> into <code>~/Library/Audio/Plug-Ins/Components/</code>.</li>
+<li>Reopen Logic. On a guitar track, choose Audio FX → Audio Units → Sebastian Blue → Brackish II.</li></ol>
+<p><a href="SHA256SUMS">SHA-256 checksums</a> · <a href="https://github.com/sebastianblue/bluedistort/tree/main/Brackish-II">Source and playing guide ↗</a></p>
+</details>
+<div class="extra">
+<div class="row meta"><span>Dry + 12 presets</span><a href="Brackish-II-Demo.mp3" download>Save MP3 ↓</a></div>
+<audio controls preload="metadata" src="Brackish-II-Demo.mp3" aria-label="Brackish II demo"></audio>
+<div class="player" hidden>
+<button type="button" aria-label="Play demo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 1 19 10 4 19Z"/></svg></button>
+<div class="timeline"><div class="wave"></div><input aria-label="Demo position in seconds" type="range" min="0" max="84.5" step=".01" value="0"></div>
+<select aria-label="Jump to preset"></select>
+</div>
+<p class="spec">The same synthesized guitar phrase plays every 6.5 seconds.</p>
+</div>
+</article>
+<article id="porta">
+<div class="row meta"><span class="model">Audio Unit / 01</span><span>v1.0.0</span></div>
+<h2>Porta Warp</h2>
+<p class="intro">Drive a four-track cassette preamp, wear down the tape, then widen the sound with bucket-brigade chorus and a gated plate.</p>
+<a class="panel" href="Porta-Warp.png" aria-label="Enlarge Porta Warp interface"><img src="Porta-Warp.png" alt="Porta Warp preamp, tape and modulation controls"></a>
+<a class="action" href="https://github.com/sebastianblue/bluedistort/archive/refs/heads/main.zip">Download source <small>Repo ZIP</small><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg></a>
+<p class="spec">macOS 11+ · Requires Xcode Command Line Tools and CMake</p>
+<details>
+<summary>Build and install in Logic Pro</summary>
+<ol><li>Install Xcode Command Line Tools and CMake. Unzip the repository and quit Logic.</li>
+<li>Double-click <code>install.command</code> in the top-level folder. The first build downloads JUCE and takes a few minutes. The installer replaces any existing Porta Warp component and runs Apple’s validator.</li>
+<li>Reopen Logic and choose Audio FX → Audio Units → Sebastian Blue → Porta Warp.</li></ol>
+</details>
+<div class="extra">
+<div class="meta">First take</div>
+<p class="spec">Try the 424 MkI input. Turn up Trim until the attack starts breaking up, then bring in Wow and Flutter on a sustained chord.</p>
+<div class="links"><a href="https://github.com/sebastianblue/bluedistort#signal-chain">Signal chain ↗</a><a href="https://github.com/sebastianblue/bluedistort/tree/main/Source">Browse source ↗</a></div>
+</div>
+</article>
+</main>
+<footer><span>Sebastian Blue / bluedistort</span><a href="https://github.com/sebastianblue/bluedistort/issues">Report a problem ↗</a></footer>
+<script>
+const pick = q => document.querySelector(q)
+const audio = pick('audio'), button = pick('button'), range = pick('input'), presets = pick('select')
+const names = ['Dry','Hot Input','Bow Wire','Cut Room','Blue Light','Split Lip','Heat Haze','Bullfrog','Key Melt','Payphone','Downstairs','Glass Rain','Dead Air']
+names.forEach((name,i)=>presets.add(new Option(name,i)))
+function sync(){
+  const t = audio.currentTime
+  range.value = t
+  pick('.wave').style.setProperty('--point',100*t/range.max+'%')
+  presets.selectedIndex = Math.min(12,Math.floor(t/6.5))
+  range.setAttribute('aria-valuetext',names[presets.selectedIndex]+' at '+Math.floor(t)+' seconds')
+}
+function toggle(){
+  button.setAttribute('aria-label',audio.paused?'Play demo':'Pause demo')
+  pick('button path').setAttribute('d',audio.paused?'M4 1 19 10 4 19Z':'M3 2h5v16H3zM12 2h5v16h-5z')
+}
+function fallback(){
+  audio.hidden=false
+  pick('.player').hidden=true
+}
+function play(){audio.play().catch(e=>{if(e.name!=='AbortError')fallback()})}
+button.onclick=()=>audio.paused?play():audio.pause()
+audio.onpause=audio.onplay=toggle
+audio.ontimeupdate=sync
+audio.onerror=fallback
+range.oninput=()=>{audio.currentTime=Number(range.value);sync()}
+presets.onchange=()=>{audio.currentTime=presets.selectedIndex*6.5;play()}
+if(!audio.error){audio.hidden=true;pick('.player').hidden=false}
+</script>
+</body>
+</html>
