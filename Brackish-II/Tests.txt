@@ -1,0 +1,19 @@
+FIR impulse peak at 32 samples
+100 Hz midpoint +5.0000 dB at +10 dB setting
+10000 Hz midpoint +5.0000 dB at +10 dB setting
+44100 Hz, synthetic sustained notes within 25 cents 45/45, worst 1.42 cents
+48000 Hz, synthetic sustained notes within 25 cents 45/45, worst 1.17 cents
+88200 Hz, synthetic sustained notes within 25 cents 45/45, worst 1.32 cents
+96000 Hz, synthetic sustained notes within 25 cents 45/45, worst 1.17 cents
+192000 Hz, synthetic sustained notes within 25 cents 45/45, worst 1.18 cents
+1x clipping test residual -17.96 dB relative to output
+4x clipping test residual -39.71 dB relative to output
+10 s stereo DSP, 128 frames, 48 kHz, Dead Air: 0.266 s elapsed, checksum 12.45729
+A 16-bit encode mismatches 0 of 65536
+A decode matched all 256 codes
+mu 16-bit encode mismatches 0 of 65536
+mu decode matched all 256 codes
+Loaded AU, presets, parameter info, state round trip passed
+In-place buffers, automation stress and tail decay passed
+All 180 rate / layout / patch combinations and latency-compensated bypass passed
+Released AU
