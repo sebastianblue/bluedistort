@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#eeeade">
+<meta name="description" content="How Porta Warp and Blue Room were built: the circuits and papers behind each stage, the test harness, and the decisions along the way.">
+<title>Build study — Porta Warp and Blue Room</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%231c40cb'/%3E%3Cpath d='M4 20Q12 0 20 20T36 20M4 26Q12 6 20 26T36 26' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<style>
+:root{--paper:#f5f2e9;--ink:#142144;--blue:#193dcc;--rule:#a8a99e;--orange:#ea5b2c;--soft:#e1dfd3}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--paper);color:var(--ink);font:17px/1.55 "Helvetica Neue",Helvetica,Arial,sans-serif;padding:0 clamp(16px,5vw,80px);max-width:1540px}
+a{color:var(--blue);text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--orange);outline-offset:4px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:28px 0 24px;border-bottom:4px solid var(--blue);color:var(--blue)}
+header h1{display:flex;align-items:center;margin:0;font:bold italic clamp(34px,4.6vw,70px)/.95 "Helvetica Neue",Arial,sans-serif;letter-spacing:-.085em;-webkit-text-stroke:.026em}
+header h1 a{color:inherit;text-decoration:none;display:flex;align-items:center}
+header h1 svg{width:1.1em;height:.8em;margin-right:.13em}
+.meta,header nav a,footer,figcaption,th{font:600 12px/1.4 "SFMono-Regular",Consolas,"Liberation Mono",monospace;text-transform:uppercase;letter-spacing:.045em}
+header nav{display:flex;gap:18px;flex-wrap:wrap}
+header nav a{color:var(--blue);text-decoration:none;border-bottom:1px solid}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:4vw;padding:40px 0 34px;border-bottom:1px solid var(--rule);align-items:end}
+.hero h2{font-size:clamp(40px,5.2vw,84px);letter-spacing:-.06em;line-height:.98;margin:10px 0 18px}
+.hero p{font-size:clamp(18px,1.45vw,22px);max-width:40ch;margin:0;letter-spacing:-.01em}
+.hero img{width:100%;display:block;filter:drop-shadow(0 6px 8px #091b2b40)}
+.toc{display:flex;flex-wrap:wrap;gap:8px 22px;padding:14px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.toc a{font-weight:600;text-decoration:none}
+section{display:grid;grid-template-columns:24% minmax(0,1fr);gap:4vw;padding:38px 0;border-bottom:1px solid var(--rule)}
+section>.side .n{color:var(--orange)}
+section>.side h3{font-size:clamp(26px,2.4vw,38px);letter-spacing:-.045em;line-height:1.05;margin:8px 0 0}
+section>div>p{max-width:68ch;margin:0 0 16px}
+section h4{font-size:19px;letter-spacing:-.02em;margin:26px 0 8px}
+figure{margin:22px 0}
+figure img{width:100%;display:block;background:var(--soft)}
+figcaption{color:#5b6178;margin-top:8px;text-transform:none;letter-spacing:0;font-weight:500;font-size:12.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.wrap{overflow-x:auto;margin:18px 0}
+table{border-collapse:collapse;width:100%;font-size:15px;min-width:640px}
+th{text-align:left;color:var(--blue);border-bottom:2px solid var(--blue);padding:8px 10px 8px 0}
+td{border-bottom:1px solid var(--rule);padding:10px 10px 10px 0;vertical-align:top}
+td:first-child{font-weight:600;white-space:nowrap}
+code{font-size:.9em;background:#ebe7da;padding:1px 4px;overflow-wrap:anywhere}
+.chain{width:100%;height:auto;display:block;margin:18px 0 6px}
+ol.log{padding-left:1.3em;max-width:70ch}
+ol.log li{margin-bottom:10px}
+.quote{border-left:4px solid var(--orange);padding:4px 0 4px 16px;margin:18px 0;font-style:italic;max-width:60ch}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:0;border-top:2px solid var(--blue);margin:20px 0}
+.stats div{padding:14px 12px 10px 0;border-bottom:1px solid var(--rule)}
+.stats b{display:block;font-size:clamp(26px,2.6vw,40px);letter-spacing:-.05em;color:var(--blue);line-height:1.1}
+.stats span{font-size:14px}
+footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--blue);padding:18px 0 30px;border-top:3px solid;margin-top:-1px}
+footer a{text-transform:none;letter-spacing:0}
+@media(max-width:860px){
+.hero,section{grid-template-columns:1fr;gap:16px}
+.grid2{grid-template-columns:1fr}
+.stats{grid-template-columns:1fr 1fr}
+header{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<header>
+<h1><a href="./"><svg viewBox="0 0 88 56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="6"><path d="M3 19 Q22 -9 42 19 T83 19 M3 30 Q22 2 42 30 T83 30 M3 41 Q22 13 42 41 T83 41"/></svg>bluedistort</a></h1>
+<nav><a href="./">Downloads</a><a href="https://github.com/sebastianblue/bluedistort">GitHub ↗</a></nav>
+</header>
+
+<div class="hero">
+<div>
+<div class="meta">Build study · Porta Warp v1.1 + Blue Room v1.0</div>
+<h2>A broken four-track, a weather system, and a room that listens</h2>
+<p>How two Mac Audio Units went from a one-line request to a validated build: the circuits and papers behind each stage, the test rig that kept it honest, and the things that went wrong.</p>
+</div>
+<img src="Porta-Warp.jpg" alt="Porta Warp interface: paper background, ink knobs, and a generative print in the centre">
+</div>
+
+<nav class="toc" aria-label="Contents">
+<a href="#brief">01 Brief</a><a href="#chain">02 Signal chain</a><a href="#research">03 Research</a><a href="#weather">04 The Weather</a><a href="#blueroom">05 Blue Room</a><a href="#ui">06 The print</a><a href="#build">07 Build and tests</a><a href="#log">08 What broke</a><a href="#credits">09 Credits</a>
+</nav>
+
+<section id="brief">
+<div class="side"><div class="meta n">01</div><h3>The brief</h3></div>
+<div>
+<p>The ask was a guitar plugin for Logic in the spirit of Nudistort, Mk.gee and Junior Mesa: the sound of a cheap cassette four-track pushed too hard, warbling tape, small-box chorus, and rooms that cut off. That went through several rounds: do research, make the models more accurate and stranger, recreate the circuits as closely as possible, and make the interface beautiful enough to sit next to Nudistort.</p>
+<p>The answer was to model a real machine, stage by stage, from service manuals and published research. Strangeness comes in later layers, on top of a correct core. None of the code is a sample or a convolution of somebody's pedal. Every block is an equation with a citation.</p>
+<div class="quote">“Recreate the circuits as closely as possible. Make the visuals really beautiful and immersive.”</div>
+</div>
+</section>
+
+<section id="chain">
+<div class="side"><div class="meta n">02</div><h3>Signal chain</h3></div>
+<div>
+<p>Mono in, stereo out. The preamp runs at 4× oversampling. Everything after the tape is stereo.</p>
+<svg class="chain" viewBox="0 0 1000 250" role="img" aria-label="Signal chain: guitar into pickup loading, drop and ghost, 424 preamp at 4x, clock and mu-law crush, tape with dbx and bounce generations, BBD chorus, stutter, gated plate, then Blue Room grains and output. The Weather modulates the preamp rails, tape and clock; the send loop feeds output back to the input.">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="#142144"/></marker></defs>
+<g font-family="Helvetica Neue,Arial" font-size="13" fill="#142144">
+<g stroke="#142144" stroke-width="1.5" fill="#f5f2e9">
+<rect x="10" y="80" width="92" height="56"/><rect x="122" y="80" width="98" height="56"/><rect x="240" y="80" width="110" height="56" fill="#f6d5c7"/>
+<rect x="370" y="80" width="96" height="56"/><rect x="486" y="80" width="116" height="56" fill="#d3e6e0"/><rect x="622" y="80" width="90" height="56" fill="#d7dcf3"/>
+<rect x="732" y="80" width="86" height="56"/><rect x="838" y="80" width="150" height="56" fill="#d7dcf3" stroke="#193dcc"/>
+</g>
+<g text-anchor="middle">
+<text x="56" y="104">pickup load</text><text x="56" y="122" font-size="11">MkI / MkII / DI</text>
+<text x="171" y="104">drop + ghost</text><text x="171" y="122" font-size="11">pitch</text>
+<text x="295" y="104" font-weight="bold">424 preamp</text><text x="295" y="122" font-size="11">µPC4570 · 4× OS</text>
+<text x="418" y="104">clock / µ-law</text><text x="418" y="122" font-size="11">S&amp;H · G.711</text>
+<text x="544" y="104" font-weight="bold">tape + dbx II</text><text x="544" y="122" font-size="11">J-A hysteresis · bounce</text>
+<text x="667" y="104">BBD</text><text x="667" y="122" font-size="11">CE-2 / CE-1</text>
+<text x="775" y="104">stutter</text><text x="775" y="122" font-size="11">+ gated plate</text>
+<text x="913" y="104" font-weight="bold" fill="#193dcc">Blue Room</text><text x="913" y="122" font-size="11" fill="#193dcc">grains · rooms → out</text>
+</g>
+<g stroke="#142144" stroke-width="1.5" marker-end="url(#a)">
+<line x1="102" y1="108" x2="120" y2="108"/><line x1="220" y1="108" x2="238" y2="108"/><line x1="350" y1="108" x2="368" y2="108"/><line x1="466" y1="108" x2="484" y2="108"/>
+<line x1="602" y1="108" x2="620" y2="108"/><line x1="712" y1="108" x2="730" y2="108"/><line x1="818" y1="108" x2="836" y2="108"/>
+</g>
+<rect x="240" y="10" width="372" height="34" fill="#efe2b8" stroke="#d9a43b"/>
+<text x="426" y="32" text-anchor="middle">the Weather: Lorenz attractor → rails, wow, age, snag, clock</text>
+<g stroke="#d9a43b" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#a)"><line x1="295" y1="44" x2="295" y2="78"/><line x1="418" y1="44" x2="418" y2="78"/><line x1="544" y1="44" x2="544" y2="78"/></g>
+<path d="M800 136 V200 H56 V138" fill="none" stroke="#2e8c7a" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="430" y="220" text-anchor="middle" fill="#2e8c7a">send loop: output → 225 ms → back into the input</text>
+</g>
+</svg>
+</div>
+</section>
+
+<section id="research">
+<div class="side"><div class="meta n">03</div><h3>Research, stage by stage</h3></div>
+<div>
+<p>Each stage started from a primary source. These are the facts the code is built on.</p>
+<div class="wrap"><table>
+<tr><th>Stage</th><th>Source</th><th>What the model does</th></tr>
+<tr><td>Pickup loading</td><td>Tascam 424 input spec, passive pickup RLC</td><td>MkI 50 kΩ ‖ 1.5 nF puts the resonance near 2.2 kHz (Q ≈ 1.4). MkII adds a 5.6 kΩ pad. Hi-Z DI is flat.</td></tr>
+<tr><td>424 preamp</td><td>Tascam 424 MkI service manual schematic</td><td>Single 10 V rail, so about ±3.6 V swing. A µPC4570 non-inverting stage with 0–40 dB trim. Baxandall EQ at 100 Hz / 10 kHz (±10 dB). A-taper fader, ×2.34 line stage, master at +8.1 dB. There are no clipping diodes. It clips at three op-amp rails, using first-order antiderivative anti-aliasing (Parker, Zavalishin &amp; Le Bihan, DAFx 2016).</td></tr>
+<tr><td>Tape</td><td>Chowdhury, “Real-time physical modelling for analog tape machines”, DAFx 2019</td><td>Jiles-Atherton hysteresis solved with RK4 at the paper's normalised constants. The record EQ boost and play EQ change with speed (15/16, 1⅞, 3¾ ips). Head gap loss and head bump are included.</td></tr>
+<tr><td>Transport</td><td>Capstan, pinch-roller and reel geometry</td><td>Flutter tones at v/(πd) for each rotating part, plus Ornstein-Uhlenbeck wow. Dropouts use Wallace spacing loss (cut-off falls as the tape lifts). Print-through comes one wrap later.</td></tr>
+<tr><td>dbx II</td><td>dbx Type II noise reduction (as used on the 424)</td><td>2:1 / 1:2 RMS compander with pre- and de-emphasis. A tape level error comes back doubled, which is the famous dbx breathing.</td></tr>
+<tr><td>BBD chorus</td><td>Boss CE-2 and CE-1 schematics. Raffel &amp; Smith, “Practical modeling of bucket-brigade device circuits”, DAFx 2010</td><td>CE-2 uses a 1024-stage BBD with triangle LFO, +15 dB pre-emphasis and a 6.9 kHz anti-alias filter. The CE-1 has chorus and vibrato modes. The model adds a clock sample-and-hold, BBD nonlinearity and a −60 dB noise floor.</td></tr>
+<tr><td>Gated plate</td><td>Dattorro, “Effect Design Part 1”, JAES 1997</td><td>Dattorro's plate tank scaled from 29.761 kHz, truncated to 16 bits. A gate keyed from the dry guitar gives the 80s cut.</td></tr>
+<tr><td>Drop / ghost</td><td>Delay-line pitch shifting (DigiTech Drop-style)</td><td>Two crossfaded taps with an 11 kHz low-pass. Ghost tracks pitch and adds a sine at a chosen interval before the preamp, so it distorts with the guitar.</td></tr>
+<tr><td>Clock / µ-law</td><td>ITU-T G.711</td><td>Sample-and-hold at a lowered clock with optional note lock, and 8-bit µ-law companding.</td></tr>
+</table></div>
+</div>
+</section>
+
+<section id="weather">
+<div class="side"><div class="meta n">04</div><h3>The Weather</h3></div>
+<div>
+<p>The second request was “another level of strangeness”. The idea: the deck isn't just worn, it lives somewhere. A set of controls moves the machine's physical condition instead of adding new effects.</p>
+<div class="grid2">
+<div>
+<h4>Battery</h4><p>The adapter is dying. Preamp rails sag under load with 120 Hz ripple, so the clipping point moves while you play, and the motor slows on loud passages.</p>
+<h4>Snag</h4><p>The pinch roller slips. The tape stalls slowly, then lurches back to speed, with a crinkle.</p>
+<h4>Palimpsest and Side B</h4><p>An old take, half-erased, from seven seconds back. The other side of the tape leaks through backwards.</p>
+<h4>Bounce, Send loop, Weather</h4><p>Bounce runs up to four more tape generations, with a line amp between each. Send loop patches the effect send back into its own input. Weather is a Lorenz attractor slowly moving wow, oxide wear, battery, snags and clock together, so no two minutes sound alike.</p>
+</div>
+<figure><img src="Porta-Warp-Weather.jpg" alt="The Weather card open over the print, with seven knobs and short captions"><figcaption>The Weather card opens over the print. It writes a forecast from the attractor's state.</figcaption></figure>
+</div>
+</div>
+</section>
+
+<section id="blueroom">
+<div class="side"><div class="meta n">05</div><h3>Blue Room: porting a class project</h3></div>
+<div>
+<p>Blue Room began as Sebastian's Music 220A final project at CCRMA, <a href="https://ccrma.stanford.edu/~seb/220a/fp/live.html">Blue Room, Live</a>: a browser piece that listens to you play, cuts your playing into note-sized grains, and plays them back as an improvising partner. For the plugin it was ported from the original JavaScript, keeping its constants.</p>
+<h4>The ear</h4><p>A 1024-point FFT every 512 samples computes spectral flux. An onset fires when flux crosses the mean plus 1.15 standard deviations of the last 43 frames, at least 70 ms after the previous onset, and only above an adaptive noise gate. Each onset opens a grain, which closes after 150 ms of quiet or 2.5 s. An 8192-point FFT every fourth hop sorts each grain into 12 pitch classes.</p>
+<h4>The mind</h4><p>Each turn it scores six moves and picks the best. It can hold a note as a cloud, shatter attacks into splinters, retrace your playing, echo a phrase a beat late, answer with something old, or lay out. Nerve scales how bold it is, and repeating the same move costs points. Grains are chosen by how well their pitch classes fit what you're playing now. Pitch can be nudged by a few semitones or an octave to make them fit.</p>
+<h4>Wear</h4><p>Every time a grain is reused it gets duller (a lowpass falls from 17 kHz toward 1.1 kHz), wobblier (detune drift), hissier, and starts to drop out. The six presets (Clean, Church, Bad radio, Tape eater, Seasick, Gun) use the original's values.</p>
+<figure><img src="blue-timeline.png" alt="Spectrogram of 30 seconds of Blue Room output, with a strip showing its decisions over time (shatter, hold, echo, answer, retrace) and a bar chart of grains per second"><figcaption>A real render. Three guitar phrases go in (orange bars). Underneath are the moves it chose and how many grains it played each second.</figcaption></figure>
+<p>It exists twice. It is a card inside Porta Warp that listens to the deck or the strings, and it is its own plugin, <strong>Blue Room</strong>, for any track. The engine and the panel are the same code.</p>
+<div class="grid2">
+<figure><img src="Porta-Warp-Blue-Room.jpg" alt="The Blue Room card inside Porta Warp, showing knobs, damage, presets and a log of decisions"><figcaption>Inside Porta Warp. The log is written in the original project's voice.</figcaption></figure>
+<figure><img src="Blue-Room.jpg" alt="The standalone Blue Room plugin, with a wide generative print showing grain splinters above the controls"><figcaption>Blue Room on its own. Each grain draws a splinter on the print. Arrows point backwards for reversed grains, and worn grains break into dashes.</figcaption></figure>
+</div>
+</div>
+</section>
+
+<section id="ui">
+<div class="side"><div class="meta n">06</div><h3>The print</h3></div>
+<div>
+<p>The interface takes after Nudistort: warm paper, serif type and one large artwork at the centre. Here the artwork is generative and responds to the audio. It is domain-warped noise drawn as colour bands with ink contours, redrawn 30 times a second from the plugin's state.</p>
+<p>Each control leaves a mark on the print. Clock pixelates it. Room makes it smear. The send loop adds video feedback. Palimpsest shows older frames through. Side B mirrors it. Battery flickers and rolls hum bars. Snag tears rows. Bounce smears and yellows it with each generation. The knobs are drawn in ink with watercolour arcs. The faders copy the 424. The VU meters use real ballistics.</p>
+</div>
+</section>
+
+<section id="build">
+<div class="side"><div class="meta n">07</div><h3>Build and tests</h3></div>
+<div>
+<p>Both plugins are C++ on <strong>JUCE 8.0.13</strong>, built with CMake and Ninja using only Apple's Command Line Tools (no Xcode). The builds are universal (arm64 + x86_64) for macOS 11+. They are ad hoc signed and checked with Apple's <code>auval</code> on every build.</p>
+<p>An offline harness drives the actual plugin code without a DAW. It renders every preset with a synthetic plucked-guitar DI and reports peak, RMS, NaNs, DC and CPU time. It isolates single modules, sweeps the hysteresis with a sine, prints what Blue Room decides over 30 seconds at Logic-sized 128-sample blocks, and saves the screenshots on this page.</p>
+<div class="stats">
+<div><b>18</b><span>Porta Warp presets, level-matched to ±0.7 dB RMS</span></div>
+<div><b>0</b><span>NaNs or DC offset across all renders</span></div>
+<div><b>~3%</b><span>CPU for the deck. ~8% with Blue Room at 128 samples</span></div>
+<div><b>2/2</b><span>AU validation passed (PWrp, BRom)</span></div>
+</div>
+<p>The demo on the <a href="./#porta">downloads page</a> is that harness's output: the same phrase dry, then through all 18 presets, 6.5 seconds each.</p>
+</div>
+</section>
+
+<section id="log">
+<div class="side"><div class="meta n">08</div><h3>What broke, and the fix</h3></div>
+<div>
+<ol class="log">
+<li><strong>Silence after the first render.</strong> A head-gap filter was set above Nyquist and went unstable. Every filter now clamps its cutoff to 0.45 × the sample rate.</li>
+<li><strong>Tape that was 14 dB too quiet when clean.</strong> The hysteresis output was normalised by its small-signal slope.</li>
+<li><strong>A preamp that disappeared when clean.</strong> Real 424 levels are tiny, so an auto-gain now keeps the clean sound at unity and the clipped sound near −6 dBFS.</li>
+<li><strong>dbx spikes on every pick attack.</strong> The encoder briefly lifted quiet signal by 40 dB. A raised detector floor and 4 ms / 30 ms ballistics fixed it.</li>
+<li><strong>Tape spikes on fuzz attacks.</strong> Energy near Nyquist from the oversampler made the hysteresis solver diverge. A record-path low-pass (as on the real deck) and a seamless reset fixed it.</li>
+<li><strong>A fixed 30 ms tape delay.</strong> It was replaced with a delay that only takes as much as the wow needs.</li>
+<li><strong>Blue Room cost 19% CPU.</strong> The two convolution rooms were at fault. Their impulses are dark noise, so they now run at half rate with partitioned convolution, about a quarter of the cost.</li>
+<li><strong>Dropouts that were too harsh</strong> (Sebastian's note after listening). They arrived every 50 ms to 1 s with a 2 ms edge, and dbx doubled each one. They are now a few per minute, shallower, with an 8 ms lift and a 40 ms recovery. Grain wear dropouts were softened the same way.</li>
+<li><strong>Presets that varied by 20 dB.</strong> All 18 were re-voiced (less vibrato depth, no gated room by default, lighter ageing) and level-matched from rendered RMS.</li>
+</ol>
+</div>
+</section>
+
+<section id="credits">
+<div class="side"><div class="meta n">09</div><h3>Credits</h3></div>
+<div>
+<p>Designed and directed by Sebastian Blue. Blue Room comes from Sebastian's Music 220A final project at Stanford's CCRMA. Code written with Claude Code (Anthropic). The models build on published work by Jatin Chowdhury (ChowTape), Colin Raffel and Julius O. Smith (BBD), Jon Dattorro (plate), and Parker, Zavalishin and Le Bihan (antiderivative anti-aliasing), plus the Tascam and Boss service documentation. Nudistort, Mk.gee and Junior Mesa were the sound and look being chased. Nothing from them was copied.</p>
+<p><a href="https://github.com/sebastianblue/bluedistort">Source on GitHub ↗</a></p>
+</div>
+</section>
+
+<footer><span>Sebastian Blue / bluedistort</span><a href="./">← Downloads</a></footer>
+</body>
+</html>
