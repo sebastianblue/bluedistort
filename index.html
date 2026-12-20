@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#eeeade">
-<meta name="description" content="Download Brackish II and get the Porta Warp source. Guitar Audio Units for Logic Pro by Sebastian Blue. Hear all 12 Brackish II presets.">
+<meta name="description" content="Download Brackish II and get the Porta Warp source. Mac Audio Units for Ableton Live, Logic Pro and other AU hosts by Sebastian Blue. Hear all 12 Brackish II presets.">
 <title>bluedistort — Guitar Audio Units by Sebastian Blue</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='8' fill='%231c40cb'/%3E%3Cpath d='M4 20Q12 0 20 20T36 20M4 26Q12 6 20 26T36 26' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
 <style>
@@ -25,6 +25,9 @@ h1 svg{width:1.1em;height:.8em;margin-right:.13em}
 header a{gap:6px;text-decoration:none;border-bottom:1px solid}
 header a:hover{border-bottom-width:2px}
 .by{margin:0 auto 0 2.6vw;border-left:1px solid;padding-left:2.6vw;line-height:1.6}
+.hosts{padding:12px 0;border-bottom:1px solid var(--rule);display:flex;align-items:baseline;justify-content:space-between;gap:8px 24px;flex-wrap:wrap;font-size:14px}
+.hosts a{color:var(--blue);font-weight:600}
+.hosts nav{display:flex;gap:18px;flex-wrap:wrap}
 main{display:grid;grid-template-columns:1fr 1fr}
 article{min-width:0;padding:24px 3vw 30px 0}
 article+article{border-left:1px solid var(--rule);padding:24px 0 30px 3vw}
@@ -67,10 +70,21 @@ input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0}
 audio{width:100%;margin:12px 0}
 [hidden]{display:none}
 .links{display:flex;gap:20px;flex-wrap:wrap;font-size:14px}
+#setup{border-top:3px solid var(--blue);padding:20px 0 7px}
+#setup h2{font-size:32px;margin:0 0 18px}
+#setup div{display:grid;grid-template-columns:24% 1fr;padding:16px 0;border-top:1px solid var(--rule);gap:6px}
+#setup div:target{border-color:var(--blue)}
+#setup div:target h3{color:var(--blue)}
+#setup h3{margin:0;font-size:19px;letter-spacing:-.03em}
+#setup p{max-width:77ch}
+#setup div p{font-size:16px}
+#setup a{white-space:nowrap;color:var(--blue)}
 footer{color:var(--blue);padding:18px 0 30px;border-top:3px solid}
 @media(min-width:761px) and (max-width:1100px){.intro{min-height:4.26em}.spec{min-height:2.9em}}
 @media(max-width:760px){
 body{max-width:620px}
+#setup div{grid-template-columns:auto}
+.hosts nav{gap:6px 16px}
 header{flex-wrap:wrap;padding:22px 0 14px}
 .by{order:3;flex-basis:100%;padding:0;border:0;margin:5px 0 0;font-size:11px}
 .by br{display:none}
@@ -88,9 +102,13 @@ h1{font-size:clamp(32px,10.4vw,55px)}
 <body>
 <header>
 <h1><svg viewBox="0 0 88 56" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="6"><path d="M3 19 Q22 -9 42 19 T83 19 M3 30 Q22 2 42 30 T83 30 M3 41 Q22 13 42 41 T83 41"/></svg>bluedistort</h1>
-<div class="meta by">Guitar FX for Logic Pro<br><span>By Sebastian Blue</span></div>
+<div class="meta by">Guitar FX for Mac<br><span>By Sebastian Blue</span></div>
 <a href="https://github.com/sebastianblue/bluedistort">GitHub ↗</a>
 </header>
+<div class="hosts">
+<strong>macOS · AUv2</strong>
+<nav aria-label="Setup instructions"><a href="#ableton">Ableton Live</a><a href="#logic">Logic Pro</a><a href="#other">Other DAWs</a></nav>
+</div>
 <main>
 <article id="brackish">
 <div class="row meta"><span class="model">Audio Unit / 02</span><span>v2.0.0</span></div>
@@ -100,10 +118,10 @@ h1{font-size:clamp(32px,10.4vw,55px)}
 <a class="action" href="Brackish-II-AU.zip" download>Download for Mac <small>ZIP · 3 MB</small><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg></a>
 <p class="spec">macOS 12+ · Apple silicon and Intel · Prebuilt AU</p>
 <details>
-<summary>Install in Logic Pro</summary>
-<ol><li>Quit Logic and unzip the download. The component is ad hoc signed and has no Apple notarization.</li>
+<summary>Install on Mac</summary>
+<ol><li>Quit your DAW and unzip the download. The component is ad hoc signed and has no Apple notarization.</li>
 <li>Double-click <code>Install.command</code> to install and validate. For manual setup, copy <code>Brackish-II.component</code> into <code>~/Library/Audio/Plug-Ins/Components/</code>.</li>
-<li>Reopen Logic. On a guitar track, choose Audio FX → Audio Units → Sebastian Blue → Brackish II.</li></ol>
+<li>Reopen your DAW and add <strong>Brackish II</strong> to an audio track. <a href="#setup">See host instructions below</a>.</li></ol>
 <p><a href="SHA256SUMS">SHA-256 checksums</a> · <a href="https://github.com/sebastianblue/bluedistort/tree/main/Brackish-II">Source and playing guide ↗</a></p>
 </details>
 <div class="extra">
@@ -125,10 +143,10 @@ h1{font-size:clamp(32px,10.4vw,55px)}
 <a class="action" href="https://github.com/sebastianblue/bluedistort/archive/refs/heads/main.zip">Download source <small>Repo ZIP</small><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg></a>
 <p class="spec">macOS 11+ · Requires Xcode Command Line Tools and CMake</p>
 <details>
-<summary>Build and install in Logic Pro</summary>
-<ol><li>Install Xcode Command Line Tools and CMake. Unzip the repository and quit Logic.</li>
+<summary>Build and install on Mac</summary>
+<ol><li>Install Xcode Command Line Tools and CMake. Unzip the repository and quit your DAW.</li>
 <li>Double-click <code>install.command</code> in the top-level folder. The first build downloads JUCE and takes a few minutes. The installer replaces any existing Porta Warp component and runs Apple’s validator.</li>
-<li>Reopen Logic and choose Audio FX → Audio Units → Sebastian Blue → Porta Warp.</li></ol>
+<li>Reopen your DAW and add <strong>Porta Warp</strong> to an audio track. <a href="#setup">See host instructions below</a>.</li></ol>
 </details>
 <div class="extra">
 <div class="meta">First take</div>
@@ -137,6 +155,13 @@ h1{font-size:clamp(32px,10.4vw,55px)}
 </div>
 </article>
 </main>
+<section id="setup" aria-label="Using the plug-ins">
+<h2>On your track</h2>
+<div id="ableton"><h3>Ableton Live</h3><p>In Live 12, open Settings → Plug-Ins and enable Audio Units v2. Select an audio track, press ⌘F and search for <strong>Brackish II</strong> or <strong>Porta Warp</strong>. Double-click the AU result. If it’s missing, rescan in Plug-Ins. <a href="https://help.ableton.com/hc/en-us/articles/209068929-Using-AU-and-VST-plug-ins-on-macOS">Ableton guide ↗</a></p></div>
+<div id="logic"><h3>Logic Pro</h3><p>On your guitar channel strip, choose Audio FX → Audio Units → Sebastian Blue. Pick either effect. For a single guitar input, try Mono → Stereo when available.</p></div>
+<div id="other"><h3>Other DAWs</h3><p>In GarageBand, MainStage or REAPER on Mac, look for Sebastian Blue in the Audio Units effects list. These builds require a Mac host with AUv2 support. Windows and VST3-only hosts need a different build.</p></div>
+<p class="spec">Both effects loaded in Live 12.2.7 on Mac. Separate stereo render tests passed at 44.1, 48 and 96 kHz. Other hosts are unverified.</p>
+</section>
 <footer><span>Sebastian Blue / bluedistort</span><a href="https://github.com/sebastianblue/bluedistort/issues">Report a problem ↗</a></footer>
 <script>
 const pick = q => document.querySelector(q)
