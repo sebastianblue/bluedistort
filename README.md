@@ -8,9 +8,16 @@ Porta Warp runs a guitar DI through a circuit-level model of a pushed 4-track ca
 
 The centre artwork is generated live from the audio. It flows with your playing, warps harder with drive, shears with wow and flutter, and breaks into pixels as you turn the clock down.
 
+**Download (prebuilt, no compiler needed):** https://sebastianblue.github.io/bluedistort/ · **Build study** (research, tests, pictures): https://sebastianblue.github.io/bluedistort/build-study.html
+
+This repo builds two Audio Units:
+
+- **Porta Warp**: the four-track machine described below, with the Weather layer and a Blue Room card built in.
+- **Blue Room**: the grain partner on its own, for any track.
+
 ## Install
 
-Double-click **`install.command`**. It builds the plugin if needed, installs it to `~/Library/Audio/Plug-Ins/Components`, refreshes the Audio Unit cache and runs `auval`. Then restart Logic and look under **Audio Units → Sebastian Blue → Porta Warp**.
+Double-click **`install.command`**. It builds both plugins if needed, installs them to `~/Library/Audio/Plug-Ins/Components`, refreshes the Audio Unit cache and runs `auval` on each. Then restart Logic and look under **Audio Units → Sebastian Blue → Porta Warp / Blue Room**.
 
 Building needs the Xcode Command Line Tools and CMake (`brew install cmake ninja`). JUCE 8.0.13 is downloaded automatically on first build.
 
@@ -26,9 +33,17 @@ Building needs the Xcode Command Line Tools and CMake (`brew install cmake ninja
 | **Stutter** | Always-recording micro-looper. Play hard and it grabs and repeats the current slice; ease off and the live signal returns. |
 | **Room** | Dattorro plate scaled from its 29.76 kHz design rate, with the tank truncated to 16 bits for early-digital grain. **Gate** gives the Townhouse-style gated room: compress the reverb hard, then gate it from the dry signal with a hold and a fast chop. |
 
+## The Weather
+
+Seven controls that change the deck's physical condition, not its effects. **Battery**: the adapter is dying, so preamp rails sag with 120 Hz ripple and the motor drags on loud passages. **Snag**: the pinch roller slips, the tape stalls and lurches. **Palimpsest**: a half-erased take from about seven seconds back. **Side B**: the other side leaks through backwards. **Bounce**: zero to four extra tape generations, each through a line amp. **Send loop**: the effect send patched into its own input (225 ms, band-limited, soft-clipped). **Weather**: a Lorenz attractor slowly moving wow, oxide wear, battery, snags and clock together.
+
+## Blue Room
+
+A port of Sebastian Blue's Music 220A project [Blue Room, Live](https://ccrma.stanford.edu/~seb/220a/fp/live.html). An onset detector (spectral flux, mean + 1.15σ over 43 frames) cuts what you play into note-sized grains and sorts them into 12 pitch classes. An improvising "mind" then chooses to **hold** a note as a cloud, **shatter** attacks, **retrace** your playing, **echo** a phrase, **answer** with something old, or **lay out**. Grains wear with every reuse: duller, wobblier, hissier, with dropouts. They go through a noise-impulse room, an octave-up shimmer room and an occasional octave-down ghost. The damage row (stutter, backwards, drunk, dive, crush, ring) and its six presets (Clean, Church, Bad radio, Tape eater, Seasick, Gun) use the original's values. Inside Porta Warp it can listen to the deck or the strings. Open it with "the blue room ↗" above the print.
+
 ## Presets
 
-Porta Jag · 12-Bit Childhood · Bakersfield Fuzz · Bossa Chorus · Ghost Organ · Velcro Starve · Stutter Tape · Warped Baritone · Clean DI
+Porta Jag · 12-Bit Childhood · Bakersfield Fuzz · Bossa Chorus · Ghost Organ · Velcro Starve · Stutter Tape · Warped Baritone · Dying Battery · Palimpsest · Snagged C90 · Fourth Generation · Storm Front · Feedback Hymn · Blue Room · Tape Eater · Seasick Splices · Clean DI. All are level-matched to within about 1 dB RMS.
 
 ## Development
 
@@ -36,7 +51,9 @@ Porta Jag · 12-Bit Childhood · Bakersfield Fuzz · Bossa Chorus · Ghost Organ
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPORTAWARP_TESTS=ON
 cmake --build build
 ./build/RenderTest /tmp            # renders every preset to WAV, prints peak / RMS / NaN / CPU
-./build/RenderTest /tmp shot 0     # snapshots the editor to PNG
+./build/RenderTest /tmp shot 0     # snapshots the editor to PNG (add `weather` or `blue` to open a card)
+./build/RenderTest /tmp blue 14    # 30 s at 128-sample blocks: prints every Blue Room decision, grains/s, CPU
+./build/RenderTest /tmp demo       # every preset on one phrase, 6.5 s each
 ```
 
 ## References

@@ -46,7 +46,10 @@ target_sources(PortaWarp PRIVATE
   Source/Preamp424.h
   Source/Tape424.h
   Source/BBD.h
+  Source/BlueRoom.h
+  Source/BlueHost.h
   Source/Weird.h
+  Source/Weather.h
 )
 
 target_compile_features(PortaWarp PRIVATE cxx_std_17)
@@ -59,6 +62,49 @@ target_compile_definitions(PortaWarp PUBLIC
 )
 
 target_link_libraries(PortaWarp
+  PRIVATE
+    juce::juce_audio_utils
+    juce::juce_dsp
+  PUBLIC
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags
+)
+
+# ---- Blue Room: the 220A splicing partner as its own plugin (shares the engine and the ink UI)
+juce_add_plugin(BlueRoom
+  COMPANY_NAME "Sebastian Blue"
+  BUNDLE_ID "com.sebastianblue.blueroom"
+  PLUGIN_MANUFACTURER_CODE Seho
+  PLUGIN_CODE BRom
+  FORMATS AU
+  PRODUCT_NAME "Blue Room"
+  PLUGIN_NAME "Blue Room"
+  DESCRIPTION "A live splicing partner: listens, keeps your playing, and plays it back in grains"
+  IS_SYNTH FALSE
+  NEEDS_MIDI_INPUT FALSE
+  NEEDS_MIDI_OUTPUT FALSE
+  IS_MIDI_EFFECT FALSE
+  EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+  COPY_PLUGIN_AFTER_BUILD FALSE
+  AU_MAIN_TYPE kAudioUnitType_Effect
+)
+juce_generate_juce_header(BlueRoom)
+target_sources(BlueRoom PRIVATE
+  Source/BlueRoomPlugin.cpp
+  Source/BlueRoomPlugin.h
+  Source/BlueHost.h
+  Source/PluginEditor.cpp
+  Source/PluginProcessor.cpp
+)
+target_compile_features(BlueRoom PRIVATE cxx_std_17)
+target_compile_definitions(BlueRoom PUBLIC
+  PW_NO_PLUGIN_ENTRY=1
+  JUCE_WEB_BROWSER=0
+  JUCE_USE_CURL=0
+  JUCE_VST3_CAN_REPLACE_VST2=0
+  JUCE_REPORT_APP_USAGE=0
+)
+target_link_libraries(BlueRoom
   PRIVATE
     juce::juce_audio_utils
     juce::juce_dsp

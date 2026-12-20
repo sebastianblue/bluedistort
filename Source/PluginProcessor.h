@@ -7,8 +7,10 @@
 #include "Tape424.h"
 #include "BBD.h"
 #include "Weird.h"
+#include "Weather.h"
+#include "BlueHost.h"
 
-class PortaWarpProcessor : public juce::AudioProcessor
+class PortaWarpProcessor : public juce::AudioProcessor, public pw::BlueHost
 {
 public:
     PortaWarpProcessor();
@@ -38,10 +40,16 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState apvts;
-    std::atomic<float> outLevel { 0.0f }, preLevel { 0.0f }, ghostHz { 0.0f }, dbgTape { 0.0f }, dbgPost { 0.0f };
+    std::atomic<float> outLevel { 0.0f }, preLevel { 0.0f }, ghostHz { 0.0f }, dbgTape { 0.0f }, dbgPost { 0.0f }, wx { 0.0f }, wy { 0.0f }, wz { 0.0f }, snagLevel { 0.0f };
     static constexpr int scopeSize = 2048;
     std::array<float, scopeSize> scope {};
     std::atomic<int> scopeWrite { 0 };
+
+    // Blue Room (granular partner) - UI hooks
+    pw::BlueRoom blue;
+    juce::AudioProcessorValueTreeState& hostState() override { return apvts; }
+    pw::BlueRoom& engine() override { return blue; }
+    juce::String hostName() const override { return "Porta Warp"; }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -51,7 +59,7 @@ private:
     double sr = 44100.0;
 
     juce::dsp::Oversampling<float> oversampling { 1, 2, juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true };
-    juce::AudioBuffer<float> mono, scratch;
+    juce::AudioBuffer<float> mono, scratch, gL;
 
     pw::PickupLoad pickup;
     pw::DropShifter drop;
@@ -63,6 +71,11 @@ private:
     pw::BBDChorus bbd;
     pw::Stutter stutter;
     pw::GatedPlate plate;
+    pw::Memory mem;
+    pw::SendLoop sendLoop;
+    pw::LineAmp lineAmp[4];
+    pw::Tape424 bounceTape[4];
+    pw::Lorenz lorenz;
 
     juce::SmoothedValue<float> sTrim, sFader, sMaster, sOut, sRoom, sMix, sGhost;
 

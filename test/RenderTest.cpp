@@ -1,6 +1,9 @@
 // Offline render test: plays a synthetic plucked-guitar DI through every preset.
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
+#define createPluginFilter createBlueRoomFilter
+#include "../Source/BlueRoomPlugin.cpp"
+#undef createPluginFilter
 #include <cstdio>
 #include <chrono>
 
@@ -42,17 +45,19 @@ int main (int argc, char** argv)
         proc->setPlayConfigDetails (2, 2, sr, block);
         proc->setCurrentProgram (juce::String (argv[3]).getIntValue());
         proc->prepareToPlay (sr, block);
-        juce::AudioBuffer<float> in (2, (int) sr * 3); makeGuitar (in, sr);
+        const bool blue = argc > 4 && juce::String (argv[4]) == "blue";
+        juce::AudioBuffer<float> in (2, (int) sr * 12); makeGuitar (in, sr);
         std::unique_ptr<juce::AudioProcessorEditor> ed (proc->createEditor());
+        if (argc > 4) if (auto* pe = dynamic_cast<PortaWarpEditor*> (ed.get())) { if (blue) pe->showBlue (true); else pe->showWeather (true); }
         juce::MidiBuffer midi;
-        for (int pos = 0; pos + block < (int) (sr * 2.1); pos += block)
+        for (int pos = 0; pos + block < (int) (sr * (blue ? 11.5 : 2.1)); pos += block)
         {
             juce::AudioBuffer<float> view (in.getArrayOfWritePointers(), 2, pos, block);
             proc->processBlock (view, midi);
             if ((pos / block) % 3 == 0) if (auto* pe = dynamic_cast<PortaWarpEditor*> (ed.get())) pe->tick();
         }
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
-        juce::File f (juce::String (argv[1]) + "/ui_" + juce::String (argv[3]) + ".png"); f.deleteFile();
+        juce::File f (juce::String (argv[1]) + "/ui_" + juce::String (argv[3]) + (argc > 4 ? (blue ? "_b" : "_w") : "") + ".png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
         std::printf ("wrote %s\n", f.getFullPathName().toRawUTF8());
         return 0;
@@ -75,6 +80,115 @@ int main (int argc, char** argv)
         for (int pos = 0; pos < len; pos += block) { juce::AudioBuffer<float> view (in.getArrayOfWritePointers(), 2, pos, std::min (block, len - pos)); proc->processBlock (view, midi); preMax = std::max (preMax, proc->preLevel.load()); }
         std::printf ("prePeak %.1f dB tape %.1f post %.1f  ", juce::Decibels::gainToDecibels (preMax), juce::Decibels::gainToDecibels (proc->dbgTape.load()), juce::Decibels::gainToDecibels (proc->dbgPost.load()));
         std::printf ("peak %.1f dB  rms %.1f dB\n", juce::Decibels::gainToDecibels (in.getMagnitude (0, len)), juce::Decibels::gainToDecibels (in.getRMSLevel (0, 0, len)));
+        return 0;
+    }
+    if (argc > 2 && juce::String (argv[2]) == "shotbr")
+    {
+        const double sr = 48000.0; const int block = 512;
+        std::unique_ptr<BlueRoomProcessor> proc (dynamic_cast<BlueRoomProcessor*> (createBlueRoomFilter()));
+        proc->setPlayConfigDetails (2, 2, sr, block);
+        proc->setCurrentProgram (1);
+        proc->prepareToPlay (sr, block);
+        juce::AudioBuffer<float> in (2, (int) sr * 12); makeGuitar (in, sr);
+        std::unique_ptr<juce::AudioProcessorEditor> ed (proc->createEditor());
+        juce::MidiBuffer midi;
+        for (int pos = 0; pos + block < (int) (sr * 11.5); pos += block)
+        {
+            juce::AudioBuffer<float> view (in.getArrayOfWritePointers(), 2, pos, block);
+            proc->processBlock (view, midi);
+            if ((pos / block) % 3 == 0) if (auto* be = dynamic_cast<BlueRoomEditor*> (ed.get())) be->tick();
+        }
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+        juce::File f (juce::String (argv[1]) + "/ui_blueroom.png"); f.deleteFile();
+        juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
+        std::printf ("wrote %s\n", f.getFullPathName().toRawUTF8());
+        return 0;
+    }
+    if (argc > 2 && juce::String (argv[2]) == "demo")
+    {
+        // every Porta Warp preset on the same phrase, 6.5 s each, into one file
+        const double sr = 48000.0; const int block = 256, seg = (int) (sr * 6.5);
+        juce::AudioBuffer<float> phrase (2, (int) (sr * 12.0)); makeGuitar (phrase, sr);
+        std::unique_ptr<juce::AudioProcessor> proc (createPluginFilter());
+        proc->setPlayConfigDetails (2, 2, sr, block);
+        const int np = proc->getNumPrograms();
+        juce::AudioBuffer<float> all (2, seg * (np + 1));
+        all.clear();
+        for (int c = 0; c < 2; ++c) all.copyFrom (c, 0, phrase, c, 0, seg); // dry first
+        for (int p = 0; p < np; ++p)
+        {
+            proc->setCurrentProgram (p);
+            proc->prepareToPlay (sr, block);
+            juce::AudioBuffer<float> out (2, seg); out.clear();
+            for (int c = 0; c < 2; ++c) out.copyFrom (c, 0, phrase, c, 0, seg);
+            juce::MidiBuffer midi;
+            for (int pos = 0; pos < seg; pos += block)
+            {
+                juce::AudioBuffer<float> view (out.getArrayOfWritePointers(), 2, pos, std::min (block, seg - pos));
+                proc->processBlock (view, midi);
+            }
+            const int fade = (int) (sr * 0.25);
+            for (int c = 0; c < 2; ++c) { out.applyGainRamp (c, seg - fade, fade, 1.0f, 0.0f); out.applyGainRamp (c, 0, 64, 0.0f, 1.0f); }
+            for (int c = 0; c < 2; ++c) all.copyFrom (c, seg * (p + 1), out, c, 0, seg);
+            std::printf ("%d %s\n", p + 1, proc->getProgramName (p).toRawUTF8());
+        }
+        all.applyGain (juce::Decibels::decibelsToGain (6.0f)); // DI-level test phrase -> listening level
+        juce::WavAudioFormat wav;
+        juce::File f (juce::String (argv[1]) + "/Porta-Warp-Demo.wav"); f.deleteFile();
+        if (auto w = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (new juce::FileOutputStream (f), sr, 2, 24, {}, 0)))
+            w->writeFromAudioSampleBuffer (all, 0, all.getNumSamples());
+        std::printf ("peak %.1f dB\n", juce::Decibels::gainToDecibels (all.getMagnitude (0, all.getNumSamples())));
+        return 0;
+    }
+    if (argc > 3 && juce::String (argv[2]) == "blue")
+    {
+        // 30 s of phrases with gaps, small Logic-style blocks; print what the Blue Room decides
+        const double sr = 48000.0; const int block = 128, len = (int) (sr * 30.0);
+        juce::AudioBuffer<float> in (2, len), one (2, (int) (sr * 12.0));
+        makeGuitar (one, sr);
+        in.clear();
+        for (int k = 0; k < 3; ++k) { const int off = (int) (k * 10.0 * sr); const int L = std::min ((int) (sr * 8.0), len - off);
+            for (int c = 0; c < 2; ++c) in.addFrom (c, off, one, c, 0, L); }
+        auto* proc = dynamic_cast<PortaWarpProcessor*> (createPluginFilter());
+        proc->setPlayConfigDetails (2, 2, sr, block);
+        proc->setCurrentProgram (juce::String (argv[3]).getIntValue());
+        for (int a = 4; a < argc; ++a)
+        {
+            auto kv = juce::StringArray::fromTokens (argv[a], "=", "");
+            if (auto* prm = proc->apvts.getParameter (kv[0])) prm->setValueNotifyingHost (prm->convertTo0to1 (kv[1].getFloatValue()));
+        }
+        proc->prepareToPlay (sr, block);
+        juce::MidiBuffer midi;
+        const char* kinds[] = { "listen", "hold", "shatter", "retrace", "echo", "answer", "rest" };
+        int lastSerial = 0, lastEv = 0;
+        double busy = 0;
+        for (int pos = 0; pos < len; pos += block)
+        {
+            const int n = std::min (block, len - pos);
+            juce::AudioBuffer<float> view (in.getArrayOfWritePointers(), 2, pos, n);
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            proc->processBlock (view, midi);
+            busy += std::chrono::duration<double> (std::chrono::high_resolution_clock::now() - t0).count();
+            if (proc->blue.intentSerial.load() != lastSerial)
+            {
+                lastSerial = proc->blue.intentSerial.load();
+                std::printf ("%6.2fs  %-8s ago %5.1fs shift %+3.0f  pool %d\n", pos / sr, kinds[proc->blue.intentKind.load()],
+                             proc->blue.intentAgo.load(), proc->blue.intentShift.load(), proc->blue.poolSize.load());
+            }
+            if ((pos / block) % (int) (sr / block) == 0 && pos > 0)
+            {
+                const int ev = proc->blue.eventW.load();
+                std::printf ("   [%2.0fs] grains/s %3d live %2d glevel %5.1fdB out %5.1fdB\n", pos / sr, ev - lastEv, proc->blue.liveGrains.load(),
+                             juce::Decibels::gainToDecibels (proc->blue.level.load()), juce::Decibels::gainToDecibels (proc->outLevel.load()));
+                lastEv = ev;
+            }
+        }
+        std::printf ("cpu %.1f%%\n", 100.0 * busy / 30.0);
+        juce::WavAudioFormat wav;
+        juce::File f (juce::String (argv[1]) + "/blue_" + juce::String (argv[3]) + ".wav"); f.deleteFile();
+        if (auto w = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (new juce::FileOutputStream (f), sr, 2, 24, {}, 0)))
+            w->writeFromAudioSampleBuffer (in, 0, len);
+        delete proc;
         return 0;
     }
     if (argc > 2 && juce::String (argv[2]) == "mods")
@@ -138,7 +252,7 @@ int main (int argc, char** argv)
         }
         return 0;
     }
-    const double sr = 48000.0; const int block = 512; const int len = (int) (sr * 9.0);
+    const double sr = 48000.0; const int block = 512; const int len = (int) (sr * 12.0);
     const juce::String outDir = argc > 1 ? argv[1] : ".";
     juce::AudioBuffer<float> in (2, len);
     makeGuitar (in, sr);

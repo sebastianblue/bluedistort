@@ -299,6 +299,11 @@ void InkArt::resized()
 void InkArt::step (const Drive& nd, float dt)
 {
     d = nd;
+    // palimpsest: keep a ring of old frames (one every 2 s) to haunt the present
+    ghostTimer += dt;
+    if (ghostTimer > 2.0f && img.isValid()) { ghostTimer = 0.0f; ghosts[ghostIdx] = img.createCopy(); ghostIdx = (ghostIdx + 1) % 4; }
+    flicker = d.battery > 0.01f ? juce::jlimit (0.0f, 1.0f, flicker * 0.6f + rng.nextFloat() * 0.5f * (rng.nextFloat() < d.battery * 0.5f ? 1.6f : 0.3f)) : 0.0f;
+    humRoll += dt * 0.35f;
     const float energy = juce::jlimit (0.0f, 1.5f, d.level * 1.6f);
     t += dt * (0.05f + energy * 0.35f + d.wow * 0.2f);
     pal += dt * (0.02f + d.modLevel * d.modRate * 0.25f);
@@ -313,8 +318,19 @@ void InkArt::step (const Drive& nd, float dt)
     }
     else stutHold = 0.0f;
 
+    for (auto& sp : splinters) sp.life -= dt / (sp.kind == 1 ? 2.4f : 1.5f);
+    splinters.erase (std::remove_if (splinters.begin(), splinters.end(), [] (const Splinter& sp) { return sp.life <= 0.0f; }), splinters.end());
+
     render();
     repaint();
+}
+
+void InkArt::addGrain (float pan, float wear, float len, float shift, int kind, bool rev)
+{
+    if (splinters.size() > 90) splinters.erase (splinters.begin());
+    splinters.push_back ({ 0.5f + pan * 0.42f + (rng.nextFloat() - 0.5f) * 0.06f,
+                           juce::jlimit (0.06f, 0.94f, 0.5f - shift * 0.018f + (rng.nextFloat() - 0.5f) * 0.55f),
+                           juce::jlimit (0.05f, 0.42f, len * 0.4f), 1.0f, wear, shift, kind, rev });
 }
 
 void InkArt::render()
@@ -335,6 +351,13 @@ void InkArt::render()
     const float persist = juce::jlimit (0.0f, 0.85f, d.room * 0.8f);
     const float aspect = (float) lowW / (float) lowH;
 
+    if (d.loop > 0.01f) prev = img.createCopy();
+    const float fbAmt = juce::jlimit (0.0f, 0.8f, d.loop * 0.75f);
+    const float fbZoom = 0.955f - d.loop * 0.02f, fbRot = 0.012f + d.weather * 0.01f;
+    std::unique_ptr<juce::Image::BitmapData> pm;
+    if (fbAmt > 0.0f && prev.isValid()) pm = std::make_unique<juce::Image::BitmapData> (prev, juce::Image::BitmapData::readOnly);
+    const float tear = d.snag; // live stall depth from the tape
+
     juce::Image::BitmapData bm (img, juce::Image::BitmapData::readWrite);
     for (int y = 0; y < lowH; y += block)
     {
@@ -342,10 +365,11 @@ void InkArt::render()
         const float vy = (float) y / (float) lowH;
         const float shear = d.wow * 0.06f * std::sin (vy * 7.0f + tt * 4.0f) + d.flutter * 0.012f * std::sin (vy * 70.0f + tt * 40.0f);
         const bool torn = d.age > 0.05f && hash2 (y / 3, (int) (tt * 9.0f)) < d.age * 0.08f;
+        const float tearShift = tear > 0.0005f ? (hash2 (y / 6, (int) (tt * 30.0f)) - 0.5f) * juce::jmin (1.0f, tear * 40.0f) * 0.25f : 0.0f;
 
         for (int x = 0; x < lowW; x += block)
         {
-            const float u = (float) x / (float) lowW * aspect + shear;
+            const float u = (float) x / (float) lowW * aspect + shear + tearShift;
             const float px = u * 2.6f, py = vy * 2.6f;
 
             const float qx = fbm (px + 0.0f, py + tt * 0.35f, 2);
@@ -360,7 +384,7 @@ void InkArt::render()
                 f += d.ghost * 0.08f * std::sin (std::sqrt (dx * dx + dy * dy) * 40.0f - ripple * 3.0f);
             }
 
-            const float bf = f * (float) K * 1.7f + pal;
+            const float bf = f * (float) K * 1.7f + pal + d.weather * d.wx * 0.6f;
             const float band = std::floor (bf);
             const float frac = bf - band;
             const int ci = ((int) band % numPal + numPal) % numPal;
@@ -381,6 +405,15 @@ void InkArt::render()
             col = col.interpolatedWith (Ink::ink(), inkA * 0.92f);
 
             if (torn) col = col.interpolatedWith (Ink::paper(), 0.6f);
+            if (pm != nullptr) // send loop -> video feedback: the previous frame, zoomed and turned, bleeds in
+            {
+                const float cx = (float) lowW * 0.5f, cy = (float) lowH * 0.5f;
+                const float dx = ((float) x - cx) * fbZoom, dy = ((float) y - cy) * fbZoom;
+                const int sx = juce::jlimit (0, lowW - 1, (int) (cx + dx * std::cos (fbRot) - dy * std::sin (fbRot)));
+                const int sy = juce::jlimit (0, lowH - 1, (int) (cy + dx * std::sin (fbRot) + dy * std::cos (fbRot)));
+                const auto* pp = (const juce::PixelARGB*) pm->getPixelPointer (sx, sy);
+                col = col.interpolatedWith (juce::Colour (pp->getRed(), pp->getGreen(), pp->getBlue()).withRotatedHue (0.01f), fbAmt);
+            }
             if (d.hiss > 0.01f) { const float n = (hash2 (x * 7 + (int) (tt * 300.0f), y * 13) - 0.5f) * d.hiss * 0.35f; col = n > 0 ? col.brighter (n) : col.darker (-n); }
 
             for (int by = 0; by < block && y + by < lowH; ++by)
@@ -408,6 +441,78 @@ void InkArt::paint (juce::Graphics& g)
     const bool pixelated = d.clock > 0.03f;
     g.setImageResamplingQuality (pixelated ? juce::Graphics::lowResamplingQuality : juce::Graphics::highResamplingQuality);
     g.drawImage (img, getLocalBounds().toFloat().reduced (4.0f));
+    const auto area = getLocalBounds().toFloat().reduced (4.0f);
+    // palimpsest: an older print showing through
+    if (d.palimp > 0.01f)
+        if (auto& gh = ghosts[ghostIdx]; gh.isValid())
+        {
+            g.setOpacity (d.palimp * 0.5f);
+            g.drawImage (gh, area);
+            g.setOpacity (1.0f);
+        }
+    // side B: the print mirrored, as if read from the wrong side
+    if (d.sideB > 0.01f)
+    {
+        g.setOpacity (d.sideB * 0.4f);
+        g.drawImageTransformed (img, juce::AffineTransform::scale (-area.getWidth() / (float) lowW, area.getHeight() / (float) lowH)
+                                        .translated (area.getRight(), area.getY()));
+        g.setOpacity (1.0f);
+    }
+    // bounce: generation loss - smear and a sepia cast per generation
+    if (d.bounce > 0.5f)
+    {
+        g.setOpacity (0.12f * d.bounce);
+        g.drawImage (img, area.translated (1.6f * d.bounce, 0.7f * d.bounce));
+        g.setOpacity (1.0f);
+        g.setColour (Ink::mustard().withAlpha (0.035f * d.bounce));
+        g.fillRect (area);
+    }
+    // battery: brownout flicker and rolling hum bars
+    if (d.battery > 0.01f)
+    {
+        g.setColour (juce::Colours::black.withAlpha (juce::jlimit (0.0f, 0.6f, d.battery * (0.08f + 0.3f * flicker))));
+        g.fillRect (area);
+        for (int b = 0; b < 2; ++b)
+        {
+            const float yy = area.getY() + std::fmod (humRoll * area.getHeight() + (float) b * area.getHeight() * 0.5f, area.getHeight());
+            juce::ColourGradient bar (juce::Colours::transparentBlack, 0, yy - 40, juce::Colours::transparentBlack, 0, yy + 40, false);
+            bar.addColour (0.5, juce::Colours::black.withAlpha (0.22f * d.battery));
+            g.setGradientFill (bar);
+            g.fillRect (area.getX(), yy - 40, area.getWidth(), 80.0f);
+        }
+    }
+    // blue room: each grain it plays is a splinter of ink on the print
+    if (! splinters.empty())
+    {
+        static const juce::Colour kc[] = { Ink::ink(), Ink::blue(), Ink::coral(), Ink::teal(), Ink::mustard(), Ink::plum(), Ink::soft() };
+        for (auto& sp : splinters)
+        {
+            const float x = area.getX() + sp.x * area.getWidth(), y = area.getY() + sp.y * area.getHeight();
+            const float L = sp.len * area.getWidth(), a = juce::jlimit (0.0f, 1.0f, sp.life);
+            auto c = kc[juce::jlimit (0, 6, sp.kind)].interpolatedWith (Ink::soft(), sp.wear * 0.8f);
+            if (sp.kind == 1) // holding: a soft cloud
+            {
+                g.setColour (c.withAlpha (0.22f * a));
+                g.fillEllipse (x - L * 0.7f, y - L * 0.3f, L * 1.4f, L * 0.6f);
+            }
+            g.setColour (Ink::paper().withAlpha (0.85f * a));
+            g.fillRect (x - L * 0.5f - 4.0f, y - 6.0f, L + 8.0f, 12.0f);
+            g.setColour (Ink::ink().withAlpha (0.5f * a));
+            g.drawRect (x - L * 0.5f - 4.0f, y - 6.0f, L + 8.0f, 12.0f, 0.6f);
+            g.setColour (c.withAlpha (0.9f * a));
+            if (sp.wear > 0.25f) // worn grains break up into dashes
+            {
+                const float dash[] = { 5.0f, 2.0f + sp.wear * 6.0f };
+                juce::Path pth; pth.startNewSubPath (x - L * 0.5f, y); pth.lineTo (x + L * 0.5f, y);
+                juce::Path dashed; juce::PathStrokeType (3.4f).createDashedStroke (dashed, pth, dash, 2);
+                g.fillPath (dashed);
+            }
+            else g.drawLine (x - L * 0.5f, y, x + L * 0.5f, y, sp.kind == 2 ? 2.6f : 4.0f);
+            const float hx = sp.rev ? x - L * 0.5f : x + L * 0.5f, dir = sp.rev ? 1.0f : -1.0f;
+            g.drawLine (hx, y, hx + dir * 6.0f, y - 4.5f, 1.6f);
+            g.drawLine (hx, y, hx + dir * 6.0f, y + 4.5f, 1.6f);
+        }
+    }
     // paper tooth over the print
     juce::Random r (9);
     for (int i = 0; i < 900; ++i)
@@ -418,6 +523,216 @@ void InkArt::paint (juce::Graphics& g)
     g.restoreState();
     g.setColour (Ink::ink().withAlpha (0.25f));
     g.strokePath (deckle, juce::PathStrokeType (0.8f));
+}
+
+// ======================================================================= Weather panel
+WeatherPanel::WeatherPanel (juce::AudioProcessorValueTreeState& s)
+{
+    struct KD { const char* id; const char* label; juce::Colour c; const char* cap; };
+    const KD defs[] = {
+        { "battery", "battery", Ink::coral(),   "the adapter is dying: rails sag, motor drags" },
+        { "snag",    "snag",    Ink::mustard(), "pinch roller slips, tape stalls and lurches" },
+        { "palimp",  "palimpsest", Ink::plum(), "an old take, half-erased, seven seconds back" },
+        { "sideb",   "side b",  Ink::blue(),    "the other side of the tape, leaking backwards" },
+        { "bounce",  "bounce",  Ink::teal(),    "tape to tape to tape: generation loss" },
+        { "loop",    "send loop", Ink::leaf(),  "effect send patched into its own input" },
+        { "weather", "weather", Ink::ink(),     "a strange attractor drifting the deck" },
+    };
+    for (auto& d : defs)
+    {
+        auto k = std::make_unique<Knob> (s, d.id, d.label, d.c);
+        addAndMakeVisible (*k);
+        knobs.push_back (std::move (k));
+        captions.add (d.cap);
+    }
+}
+
+void WeatherPanel::paint (juce::Graphics& g)
+{
+    auto b = getLocalBounds().toFloat().reduced (2.0f);
+    juce::DropShadow (juce::Colours::black.withAlpha (0.25f), 18, { 0, 6 }).drawForRectangle (g, b.toNearestInt());
+    g.setColour (Ink::paper().withAlpha (0.93f));
+    g.fillRoundedRectangle (b, 6.0f);
+    g.setColour (Ink::ink());
+    g.drawRoundedRectangle (b.reduced (5.0f), 4.0f, 1.0f);
+    g.drawRoundedRectangle (b.reduced (9.0f), 3.0f, 0.5f);
+
+    g.setFont (Ink::serif (34.0f, true, true));
+    g.drawText ("The Weather", b.reduced (28, 22).removeFromTop (40), juce::Justification::centredLeft);
+    g.setFont (Ink::serif (15.0f, false, true));
+    g.setColour (Ink::soft());
+    g.drawFittedText (forecast, b.reduced (30, 0).withTrimmedTop (64).removeFromTop (40).toNearestInt(), juce::Justification::topLeft, 2);
+
+    g.setFont (Ink::serif (12.5f, false, true));
+    for (size_t i = 0; i < knobs.size(); ++i)
+    {
+        auto kb = knobs[i]->getBounds();
+        const int cw = i < 4 ? 112 : 136;
+        g.drawFittedText (captions[(int) i], kb.getCentreX() - cw / 2, kb.getBottom() + 4, cw, 52, juce::Justification::centredTop, 3, 1.0f);
+    }
+}
+
+void WeatherPanel::resized()
+{
+    auto b = getLocalBounds().reduced (30);
+    b.removeFromTop (96);
+    const int kw = 104, kh = 108;
+    b.removeFromTop (juce::jmax (0, (b.getHeight() - 2 * (kh + 70)) / 2));
+    auto row1 = b.removeFromTop (kh + 70);
+    auto row2 = b.removeFromTop (kh + 70);
+    const int pad1 = (row1.getWidth() - 4 * kw) / 5;
+    for (int i = 0; i < 4; ++i) knobs[(size_t) i]->setBounds (row1.getX() + pad1 + i * (kw + pad1), row1.getY(), kw, kh);
+    const int pad2 = (row2.getWidth() - 3 * kw) / 4;
+    for (int i = 0; i < 3; ++i) knobs[(size_t) (4 + i)]->setBounds (row2.getX() + pad2 + i * (kw + pad2), row2.getY() + 12, kw, kh);
+}
+
+// ======================================================================= InkButton
+void InkButton::paint (juce::Graphics& g)
+{
+    auto b = getLocalBounds().toFloat();
+    if (loud)
+    {
+        g.setColour (Ink::coral().withAlpha (0.85f));
+        g.fillRect (b.reduced (1.0f));
+        g.setColour (Ink::ink());
+        g.drawRect (b.reduced (1.0f), 1.2f);
+        g.setFont (Ink::serif (13.0f, true).withExtraKerningFactor (0.12f));
+        g.drawText (text, b, juce::Justification::centred);
+        return;
+    }
+    if (selected)
+    {
+        g.setColour (Ink::blue().withAlpha (0.16f));
+        g.fillRoundedRectangle (b.reduced (1.0f), 3.0f);
+    }
+    g.setColour (Ink::ink());
+    g.setFont (Ink::serif (15.0f, false, ! selected));
+    g.drawText (text, b, juce::Justification::centred);
+    const float w = juce::GlyphArrangement::getStringWidth (Ink::serif (15.0f, false, ! selected), text);
+    g.setColour (Ink::ink().withAlpha (selected ? 0.9f : 0.35f));
+    g.drawHorizontalLine ((int) b.getBottom() - 3, b.getCentreX() - w * 0.5f, b.getCentreX() + w * 0.5f);
+}
+
+// ======================================================================= Blue Room panel
+BlueRoomPanel::BlueRoomPanel (pw::BlueHost& p) : proc (p)
+{
+    auto& s = p.hostState();
+    struct KD { const char* id; const char* label; juce::Colour c; };
+    const KD main[] = { { "nerve", "nerve", Ink::blue() }, { "gvol", "volume", Ink::blue() }, { "groom", "room", Ink::plum() }, { "shimmer", "shimmer", Ink::mustard() },
+                        { "octaves", "octaves", Ink::mustard() }, { "soft", "softness", Ink::teal() }, { "track", "track", Ink::ink() }, { "wear", "wear", Ink::soft() } };
+    const KD dmg[] = { { "gstut", "stutter", Ink::coral() }, { "grev", "backwards", Ink::coral() }, { "gdrunk", "drunk", Ink::coral() },
+                       { "gdive", "dive", Ink::coral() }, { "gcrush", "crush", Ink::coral() }, { "gring", "ring", Ink::coral() } };
+    for (auto& d : main) { knobs.push_back (std::make_unique<Knob> (s, d.id, d.label, d.c)); addAndMakeVisible (*knobs.back()); }
+    for (auto& d : dmg)  { damage.push_back (std::make_unique<Knob> (s, d.id, d.label, d.c)); addAndMakeVisible (*damage.back()); }
+    pills.push_back (std::make_unique<Pill> (s, "grain", "grains", Ink::blue()));
+    if (s.getParameter ("gsrc") != nullptr)
+        pills.push_back (std::make_unique<Pill> (s, "gsrc", "listens to", Ink::teal(), [] (int i) { return juce::StringArray { "deck", "strings" }[i]; }));
+    pills.push_back (std::make_unique<Pill> (s, "gmem", "memory", Ink::mustard(), [] (int i) { return juce::StringArray { "30 s", "1 min", "3 min" }[i]; }));
+    for (auto& pl : pills) addAndMakeVisible (*pl);
+    for (int i = 0; i < (int) pw::grainPresets().size(); ++i)
+    {
+        presets.push_back (std::make_unique<InkButton> (pw::grainPresets()[(size_t) i].name, [this, i]
+        {
+            proc.applyGrainPreset (i);
+            if (auto* prm = proc.hostState().getParameter ("grain"); prm && prm->getValue() < 0.5f) prm->setValueNotifyingHost (1.0f);
+            refresh();
+        }));
+        addAndMakeVisible (*presets.back());
+    }
+    putBack = std::make_unique<InkButton> ("put it back", [this] { proc.putItBack(); });
+    panic = std::make_unique<InkButton> ("PANIC", [this] { proc.grainPanic(); pushLog ("Panic. Everything stopped and went back to normal."); refresh(); });
+    panic->loud = true;
+    addAndMakeVisible (*putBack);
+    addAndMakeVisible (*panic);
+    refresh();
+}
+
+void BlueRoomPanel::refresh()
+{
+    const int sel = proc.hostState().state.getProperty ("grainPreset", 0);
+    for (int i = 0; i < (int) presets.size(); ++i) { presets[(size_t) i]->selected = i == sel; presets[(size_t) i]->repaint(); }
+}
+
+void BlueRoomPanel::pushLog (const juce::String& line)
+{
+    if (line.isEmpty() || (log.size() > 0 && log[0] == line)) return;
+    log.insert (0, line);
+    while (log.size() > 4) log.remove (log.size() - 1);
+    repaint (logArea.expanded (4));
+}
+
+void BlueRoomPanel::paint (juce::Graphics& g)
+{
+    auto b = getLocalBounds().toFloat().reduced (2.0f);
+    juce::DropShadow (juce::Colours::black.withAlpha (0.25f), 18, { 0, 6 }).drawForRectangle (g, b.toNearestInt());
+    g.setColour (Ink::paper().withAlpha (0.94f));
+    g.fillRoundedRectangle (b, 6.0f);
+    g.setColour (Ink::blue().withAlpha (0.8f));
+    g.drawRoundedRectangle (b.reduced (5.0f), 4.0f, 1.0f);
+    g.drawRoundedRectangle (b.reduced (9.0f), 3.0f, 0.5f);
+
+    g.setColour (Ink::ink());
+    g.setFont (Ink::serif (34.0f, true, true));
+    g.drawText (title, 28, 22, 240, 40, juce::Justification::centredLeft);
+    g.setFont (Ink::serif (14.0f, false, true));
+    g.setColour (Ink::soft());
+    g.drawText (subtitle, 30, 62, getWidth() - 60, 18, juce::Justification::centredLeft);
+
+    g.setColour (Ink::ink());
+    g.setFont (Ink::serif (11.0f).withExtraKerningFactor (0.14f));
+    g.drawText ("DAMAGE", damageCap, juce::Justification::centredLeft);
+    g.drawText ("PRESETS", presetCap, juce::Justification::centredLeft);
+    g.setColour (Ink::ink().withAlpha (0.3f));
+    g.drawHorizontalLine (damageCap.getCentreY(), (float) damageCap.getX() + 64.0f, (float) putBack->getX() - 8.0f);
+
+    auto la = logArea;
+    g.setColour (Ink::ink());
+    g.setFont (Ink::serif (11.0f).withExtraKerningFactor (0.14f));
+    g.drawText ("WHAT IT DECIDED", la.removeFromTop (16), juce::Justification::centredLeft);
+    const bool on = proc.hostState().getRawParameterValue ("grain")->load() > 0.5f;
+    if (! on)
+    {
+        g.setColour (Ink::soft());
+        g.setFont (Ink::serif (14.0f, false, true));
+        g.drawFittedText ("Asleep. Turn the grains on, or pick a preset, and it starts listening.", la.removeFromTop (20), juce::Justification::centredLeft, 1);
+        return;
+    }
+    for (int i = 0; i < log.size(); ++i)
+    {
+        g.setColour (Ink::ink().withAlpha (i == 0 ? 0.95f : 0.65f - 0.15f * (float) i));
+        g.setFont (Ink::serif (i == 0 ? 15.0f : 13.5f, false, true));
+        g.drawFittedText (log[i], la.removeFromTop (i == 0 ? 22 : 19), juce::Justification::centredLeft, 1, 0.9f);
+    }
+}
+
+void BlueRoomPanel::resized()
+{
+    const int W = getWidth();
+    // pills top right
+    int px = W - 30 - (int) pills.size() * 74 + 4;
+    for (auto& pl : pills) { pl->setBounds (px, 20, 70, 44); px += 74; }
+
+    // eight main knobs, two rows of four
+    const int kw = 96, kh = 80, x0 = 28, span = W - 56;
+    for (int i = 0; i < 8; ++i)
+    {
+        const int row = i / 4, col = i % 4;
+        knobs[(size_t) i]->setBounds (x0 + col * span / 4 + (span / 4 - kw) / 2, 90 + row * (kh + 4), kw, kh);
+    }
+    damageCap = { 30, 262, 200, 16 };
+    putBack->setBounds (W - 30 - 96, 260, 96, 20);
+    for (int i = 0; i < 6; ++i)
+        damage[(size_t) i]->setBounds (x0 + i * span / 6 + (span / 6 - 76) / 2, 280, 76, 70);
+
+    presetCap = { 30, 358, 80, 24 };
+    int bx = 96;
+    for (auto& pbtn : presets)
+    {
+        const int w = (int) juce::GlyphArrangement::getStringWidth (Ink::serif (15.0f, false, true), pbtn->text) + 12;
+        pbtn->setBounds (bx, 356, w, 26); bx += w + 2;
+    }
+    panic->setBounds (W - 30 - 62, 357, 62, 24);
+    logArea = { 30, 394, W - 60, getHeight() - 394 - 22 };
 }
 
 // ======================================================================= VU
@@ -512,7 +827,7 @@ void Scope::paint (juce::Graphics& g)
 // ======================================================================= Editor
 PortaWarpEditor::PortaWarpEditor (PortaWarpProcessor& p)
     : AudioProcessorEditor (&p), proc (p),
-      fader (p.apvts, "fader", "fader"), master (p.apvts, "master", "master"), scope (p)
+      fader (p.apvts, "fader", "fader"), master (p.apvts, "master", "master"), scope (p), weatherPanel (p.apvts), bluePanel (p)
 {
     setLookAndFeel (&look);
     auto& s = proc.apvts;
@@ -557,6 +872,10 @@ PortaWarpEditor::PortaWarpEditor (PortaWarpProcessor& p)
     addAndMakeVisible (vuPre);
     addAndMakeVisible (vuOut);
     addAndMakeVisible (scope);
+    addChildComponent (weatherPanel);
+    addChildComponent (bluePanel);
+    lastSerial = proc.blue.intentSerial.load();
+    lastEvent = proc.blue.eventW.load();
 
     // paper grain texture
     grain = juce::Image (juce::Image::ARGB, 400, 400, true);
@@ -593,6 +912,24 @@ void PortaWarpEditor::stepPreset (int delta)
 void PortaWarpEditor::mouseDown (const juce::MouseEvent& e)
 {
     const auto pos = e.getPosition();
+    if (blueLink.contains (pos))
+    {
+        blueOpen = ! blueOpen;
+        bluePanel.setVisible (blueOpen);
+        if (blueOpen) { weatherOpen = false; weatherPanel.setVisible (false); bluePanel.refresh(); }
+        repaint();
+        return;
+    }
+    if (weatherLink.contains (pos))
+    {
+        weatherOpen = ! weatherOpen;
+        weatherPanel.setVisible (weatherOpen);
+        if (weatherOpen) { blueOpen = false; bluePanel.setVisible (false); }
+        repaint();
+        forecastTimer = 1.0f;
+        repaint (weatherLink.expanded (20, 4));
+        return;
+    }
     if (leftArrow.contains (pos)) { stepPreset (-1); return; }
     if (rightArrow.contains (pos)) { stepPreset (1); return; }
     if (presetBar.contains (pos))
@@ -623,11 +960,75 @@ void PortaWarpEditor::timerCallback()
     d.wow = pv ("wow"); d.flutter = pv ("flutter"); d.age = pv ("age"); d.hiss = pv ("hiss");
     d.modRate = pv ("rate"); d.modLevel = pv ("modlevel"); d.stutter = pv ("stut"); d.ghost = pv ("ghost");
     d.ghostHz = proc.ghostHz.load(); d.room = pv ("room"); d.drop = pv ("drop");
+    d.battery = pv ("battery"); d.snag = proc.snagLevel.load(); d.palimp = pv ("palimp"); d.sideB = pv ("sideb");
+    d.loop = pv ("loop"); d.bounce = pv ("bounce"); d.weather = pv ("weather");
+    d.wx = proc.wx.load(); d.wy = proc.wy.load(); d.wz = proc.wz.load();
     art.step (d, dt);
+
+    forecastTimer += dt;
+    if (weatherOpen && (forecastTimer > 0.5f || weatherPanel.getForecastEmpty()))
+    {
+        forecastTimer = 0.0f;
+        juce::String f;
+        if (d.weather < 0.02f) f = "Calm. The deck is behaving, more or less.";
+        else
+        {
+            juce::StringArray bits;
+            bits.add (d.wx > 0.4f ? "gusts of wow from the west" : d.wx < -0.4f ? "a still, glassy capstan" : "light, variable flutter");
+            if (d.wy > 0.3f) bits.add ("oxide shedding");
+            if (d.wz > 0.3f) bits.add ("brownouts likely");
+            if (std::abs (d.wy * d.wx) > 0.3f) bits.add ("chance of snags");
+            f = "Forecast: " + bits.joinIntoString (", ") + ".";
+        }
+        weatherPanel.setForecast (f);
+    }
+
+    // blue room: splinters on the print, and what it decided
+    {
+        const int w = proc.blue.eventW.load (std::memory_order_acquire);
+        if (w - lastEvent > 40) lastEvent = w - 40;
+        const bool on = pv ("grain") > 0.5f;
+        for (; lastEvent < w; ++lastEvent)
+        {
+            const auto& e = proc.blue.events[(size_t) (lastEvent % (int) proc.blue.events.size())];
+            if (on) art.addGrain (e.pan, e.wear, e.len, e.shift, e.kind, e.rev);
+        }
+        const int sr = proc.blue.intentSerial.load();
+        if (sr != lastSerial) { lastSerial = sr; if (on) bluePanel.pushLog (describeIntent()); }
+        if (blueOpen) bluePanel.repaint (0, 380, bluePanel.getWidth(), bluePanel.getHeight() - 380);
+    }
 
     vuPre.setLevel (preL);
     vuOut.setLevel (out);
     scope.repaint();
+}
+
+juce::String PortaWarpEditor::describeIntent()
+{
+    // in the voice of the original's log
+    const int k = proc.blue.intentKind.load();
+    const float ago = proc.blue.intentAgo.load(), sh = proc.blue.intentShift.load();
+    auto when = [ago] { return ago < 0 ? juce::String ("just now") : ago < 60 ? juce::String (juce::roundToInt (ago)) + " seconds back" : juce::String (ago / 60.0f, 1) + " minutes back"; };
+    auto shift = [sh] () -> juce::String
+    {
+        const int s = juce::roundToInt (sh);
+        if (s == 0) return {};
+        if (s == 12) return ", an octave up"; if (s == -12) return ", an octave down"; if (s == 19) return ", an octave and a fifth up";
+        if (s == 7) return ", up a fifth"; if (s == -5) return ", down a fourth"; if (s == 5) return ", up a fourth";
+        return ", nudged " + juce::String (s > 0 ? "up " : "down ") + juce::String (std::abs (s)) + (std::abs (s) == 1 ? " semitone" : " semitones");
+    };
+    juce::Random r;
+    switch (k)
+    {
+        case 1: return ago < 0 ? "Holding this under you." : "Holding this under you, stretched out of a note from " + when() + shift() + ".";
+        case 2: return juce::StringArray { "Lots of notes. Throwing some back at you.", "Scattering your attacks around the room.",
+                                           "That got busy. Joining in, in pieces.", "Oh, we're doing this? Fine. Shrapnel." }[r.nextInt (4)];
+        case 3: return ago < 0 ? "Retracing your playing." : "Retracing your playing from " + when() + shift() + ". I'll jump when the harmony pulls me somewhere else.";
+        case 4: return "Echoing that phrase back to you, a beat late.";
+        case 5: return "Answering with something from " + when() + shift() + ". You probably forgot playing it.";
+        case 6: return juce::StringArray { "Laying out.", "Laying out. Your turn.", "Quiet for a bit." }[r.nextInt (3)];
+        default: return "Listening. Play something.";
+    }
 }
 
 void PortaWarpEditor::paint (juce::Graphics& g)
@@ -666,6 +1067,21 @@ void PortaWarpEditor::paint (juce::Graphics& g)
         g.drawText (h.text, h.pos.x, h.pos.y, 300, (int) (h.size * 1.3f), juce::Justification::centredLeft);
     }
 
+    // weather link above the print
+    g.setColour (Ink::ink());
+    g.setFont (Ink::serif (17.0f, false, true));
+    g.drawText (juce::String (juce::CharPointer_UTF8 (weatherOpen ? "\xe2\x86\x90 back to the print" : "the weather \xe2\x86\x97")), weatherLink, juce::Justification::centredRight);
+    g.drawHorizontalLine (weatherLink.getBottom() - 2, (float) weatherLink.getRight() - (weatherOpen ? 150.0f : 112.0f), (float) weatherLink.getRight());
+    {
+        const juce::String bt = juce::String (juce::CharPointer_UTF8 (blueOpen ? "\xe2\x86\x90 back to the print" : "the blue room \xe2\x86\x97"));
+        const bool on = proc.apvts.getRawParameterValue ("grain")->load() > 0.5f;
+        g.setColour (on ? Ink::blue() : Ink::ink());
+        g.drawText (bt, blueLink.withTrimmedLeft (on ? 16 : 0), juce::Justification::centredLeft);
+        const float bw = juce::GlyphArrangement::getStringWidth (Ink::serif (17.0f, false, true), bt);
+        g.drawHorizontalLine (blueLink.getBottom() - 2, (float) blueLink.getX() + (on ? 16.0f : 0.0f), (float) blueLink.getX() + (on ? 16.0f : 0.0f) + bw);
+        if (on) g.fillEllipse ((float) blueLink.getX() + 2.0f, (float) blueLink.getCentreY() - 4.0f, 8.0f, 8.0f);
+    }
+
     // bottom panel
     g.setColour (Ink::ink());
     g.drawRoundedRectangle (bottomPanel.toFloat(), 10.0f, 1.4f);
@@ -680,8 +1096,6 @@ void PortaWarpEditor::paintOverChildren (juce::Graphics& g)
     // faint ink smudge where the scope sits, so it reads as printed on the page
     g.setColour (Ink::ink().withAlpha (0.5f));
     g.drawRect (scope.getBounds().expanded (2), 1);
-    g.setFont (Ink::serif (11.0f, false, true));
-    g.drawText ("output trace", scope.getX(), scope.getBottom() + 3, scope.getWidth(), 14, juce::Justification::centredRight);
 }
 
 void PortaWarpEditor::resized()
@@ -697,6 +1111,10 @@ void PortaWarpEditor::resized()
     scope.setBounds (presetBar.getRight() + 26, 18, W - 260 - presetBar.getRight() - 46, 56);
 
     art.setBounds (316, 100, 548, 548);
+    weatherPanel.setBounds (art.getBounds().reduced (14));
+    weatherLink = { art.getRight() - 200, 74, 196, 24 };
+    blueLink = { art.getX() + 6, 74, 200, 24 };
+    bluePanel.setBounds (art.getBounds().reduced (14));
 
     auto knobAt = [this] (const char* id, int x, int y, int w = 92, int h = 100) { K (id).setBounds (x, y, w, h); };
     auto pillAt = [this] (const char* id, int x, int y, int w = 66) { pillMap[id]->setBounds (x, y, w, 46); };

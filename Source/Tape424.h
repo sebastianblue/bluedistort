@@ -119,15 +119,21 @@ struct DbxII
 
 struct Tape424
 {
-    struct Settings { int speed = 2; float wow = 0.2f, flutter = 0.2f, sat = 0.4f, hiss = 0.1f, age = 0.0f; bool dbx = true; };
+    struct Settings { int speed = 2; float wow = 0.2f, flutter = 0.2f, sat = 0.4f, hiss = 0.1f, age = 0.0f, snag = 0.0f, battery = 0.0f; bool dbx = true; };
 
     void prepare (double s)
     {
         sr = s;
         hyst.prepare (sr);
         dbx.prepare (sr);
-        dl.prepare ((int) (sr * 0.08));
+        dl.prepare ((int) (sr * 0.2));
+        snagAtt = (float) (1.0 / (0.14 * sr)); snagRel = (float) (1.0 / (0.022 * sr));
+        loadAtt = std::exp (-1.0f / (float) (0.25 * sr)); loadRel = std::exp (-1.0f / (float) (0.9 * sr));
+        baseCoef = std::exp (-1.0f / (float) (0.6 * sr));
+        crinkleLP.setCutoff (3200.0f, sr);
         print.prepare ((int) (sr * 3.6));
+        dropAtk = 1.0f - std::exp (-1.0f / (0.008f * (float) sr));
+        dropRel = 1.0f - std::exp (-1.0f / (0.04f * (float) sr));
         lfCut.highpass (40.0, 0.6, sr);
         modBP1.highpass (50.0, 0.707, sr);
         modBP2.lowpass (5000.0, 0.707, sr);
@@ -140,7 +146,8 @@ struct Tape424
     {
         hyst.reset(); dbx.reset(); dl.reset(); print.reset(); dcOut.reset();
         for (auto* b : { &recLPF1, &recLPF2, &recEQ, &playEQ, &gap1, &gap2, &bump, &dip, &lfCut, &modBP1, &modBP2, &hissHP, &hissEQ, &printBP }) b->reset();
-        dropLP.reset(); ouLP.reset(); hissLP.reset();
+        dropLP.reset(); ouLP.reset(); hissLP.reset(); crinkleLP.reset();
+        load = snagD = snagTarget = 0.0f; snagHold = 0; base = 0.002f; humPh = 0.0f;
         capPh = rollPh = reelPh = 0.0f; ou = 0.0f; ouInt = 0.0f; dropD = 0.0f; dropT = 0.0f; dropCount = 0;
     }
 
@@ -179,8 +186,53 @@ struct Tape424
         ouInt = ouInt * (1.0f - (float) (0.3 / sr)) + ouS * wowP * 0.8f / (float) sr;
         D += ouInt;
         D += flutP * (std::sin (twoPi * capPh) + 0.35f * std::sin (2.0f * twoPi * capPh + 0.7f)) / (twoPi * (float) capHz);
+
+        // ---- Battery: a sagging supply slows the capstan motor under load (hard playing pulls pitch flat,
+        //      recovers as you let go); the slow drift reads as 'motor hunting'.
+        const float a = std::abs (x);
+        load = a > load ? a + loadAtt * (load - a) : a + loadRel * (load - a);
+        D += s.battery * s.battery * 0.014f * juce::jmin (1.0f, load * 3.0f);
+
+        // ---- Snag: the pinch roller slips - tape stalls (pitch dives), crinkles, then catches and lurches back
+        if (s.snag > 0.001f)
+        {
+            if (snagHold > 0) { if (--snagHold == 0) snagTarget = 0.0f; }
+            else if (snagTarget == 0.0f && rng.nextFloat() < s.snag * 0.7f / (float) sr)
+            {
+                snagTarget = (0.006f + rng.nextFloat() * 0.04f) * s.snag;
+                snagHold = (int) (sr * (0.05 + rng.nextFloat() * 0.25));
+            }
+        }
+        else { snagTarget = 0.0f; snagHold = 0; }
+        snagD += (snagTarget - snagD) * (snagTarget > snagD ? snagAtt : snagRel); // slow stall, fast catch
+        D += snagD;
+
+        // adaptive transport latency: only as much delay as the current excursions need (was a fixed 30 ms)
+        const float need = wowP * 0.6f / (twoPi * (float) rollHz) + wowP * 0.4f / (twoPi * (float) reelHz) + wowP * 0.012f
+                         + flutP * 1.35f / (twoPi * (float) capHz) + s.battery * s.battery * 0.014f
+                         + (s.snag > 0.001f ? 0.047f * s.snag : 0.0f);
+        base = baseCoef * base + (1.0f - baseCoef) * (need * 1.25f + 0.0015f);
         dl.push (y);
-        y = dl.read (juce::jmax (4.0f, (float) sr * (0.03f + juce::jlimit (-0.025f, 0.025f, D))));
+        const float dTotal = juce::jlimit (0.0f, 0.19f, base + D);
+        y = dl.read (juce::jmax (2.0f, (float) sr * dTotal));
+        snagNow = snagD;
+
+        // crinkled tape while it is stalling: odd power curve + HF loss + level dip
+        if (snagD > 0.0005f)
+        {
+            const float k = juce::jmin (1.0f, snagD / 0.02f);
+            const float p = 1.0f + 1.5f * k;
+            const float cr = (y < 0 ? -1.0f : 1.0f) * std::pow (std::abs (y), p) * (1.0f + k);
+            y = y * (1.0f - k) + crinkleLP.process (cr) * k * 0.8f;
+        }
+
+        // supply hum bleeding in as the battery dies (rectifier ripple at 120 Hz + harmonics)
+        if (s.battery > 0.01f)
+        {
+            humPh += (float) (120.0 / sr); humPh -= std::floor (humPh);
+            const float hum = std::sin (twoPi * humPh) + 0.4f * std::sin (2.0f * twoPi * humPh) + 0.2f * std::sin (3.0f * twoPi * humPh);
+            y += hum * s.battery * s.battery * s.battery * 0.004f;
+        }
 
         // modulation / asperity noise (also stands in for scrape flutter): y * (1 + m)
         const float m = modBP2.process (modBP1.process (rng.nextFloat() * 2.0f - 1.0f));
@@ -196,15 +248,20 @@ struct Tape424
         {
             if (--dropCount <= 0)
             {
-                const bool hit = rng.nextFloat() < 0.15f + s.age * 0.6f;
-                dropT = hit ? (0.2f + rng.nextFloat() * 2.5f) * s.age : 0.0f;   // micrometres
-                dropCount = (int) (sr * (hit ? 0.004 + rng.nextFloat() * 0.05 : 0.05 + rng.nextFloat() * (1.2 - s.age)));
+                // real oxide dropouts are occasional and short: a few per minute on worn tape,
+                // ~15-120 ms long, mostly shallow (a fraction of a micrometre of lift)
+                const bool hit = rng.nextFloat() < 0.05f + s.age * 0.3f;
+                const float depth = rng.nextFloat();
+                dropT = hit ? (0.08f + depth * depth * 1.4f) * s.age * std::sqrt (s.age) * 1.6f : 0.0f;   // micrometres
+                dropCount = (int) (sr * (hit ? 0.015 + rng.nextFloat() * 0.1 : 0.4 + rng.nextFloat() * (3.0 - 2.0 * s.age)));
             }
-            dropD += (dropT - dropD) * 0.01f;
-            const float fc = juce::jlimit (300.0f, 20000.0f, 0.055f * (float) speedMs * 1.0e6f / juce::jmax (0.05f, dropD));
+            // tape lifts off the head quickly-ish (8 ms) and settles back slowly (40 ms): no clicks
+            const float tc = dropT > dropD ? dropAtk : dropRel;
+            dropD += (dropT - dropD) * tc;
+            const float fc = juce::jlimit (900.0f, 20000.0f, 0.055f * (float) speedMs * 1.0e6f / juce::jmax (0.05f, dropD));
             dropLP.setCutoff (fc, sr);
             const float dl_ = dropLP.process (y);
-            y = dropD > 0.02f ? dl_ * (1.0f - 0.08f * dropD) : y;
+            y = dl_ * (1.0f - 0.05f * juce::jmin (dropD, 2.0f));
 
             // print-through: post-echo one wrap later, band-passed at lambda = 2 pi * layer
             print.push (y);
@@ -267,6 +324,11 @@ private:
     int lastSpeed = -1, dropCount = 0;
     float lastSat = -1.0f, lastAge = -1.0f, hissLevel = 0.006f, printDelay = 48000.0f;
     double capHz = 15.0, rollHz = 2.6, reelHz = 0.95;
-    float capPh = 0, rollPh = 0, reelPh = 0, ou = 0, ouInt = 0, dropD = 0, dropT = 0;
+    float capPh = 0, rollPh = 0, reelPh = 0, ou = 0, ouInt = 0, dropD = 0, dropT = 0, dropAtk = 0.003f, dropRel = 0.0006f;
+    float load = 0, loadAtt = 0, loadRel = 0, snagD = 0, snagTarget = 0, snagAtt = 0, snagRel = 0, base = 0.002f, baseCoef = 0.999f, humPh = 0;
+    int snagHold = 0;
+    OnePoleLP crinkleLP;
+public:
+    float snagNow = 0.0f;
 };
 } // namespace pw

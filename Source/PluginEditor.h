@@ -91,18 +91,69 @@ public:
     struct Drive
     {
         float level = 0, pre = 0, drive = 0.5f, starve = 0, octa = 0, clock = 0, crush = 0, wow = 0, flutter = 0,
-              age = 0, hiss = 0, modRate = 0, modLevel = 0, stutter = 0, ghost = 0, ghostHz = 110, room = 0, drop = 0;
+              age = 0, hiss = 0, modRate = 0, modLevel = 0, stutter = 0, ghost = 0, ghostHz = 110, room = 0, drop = 0,
+              battery = 0, snag = 0, palimp = 0, sideB = 0, loop = 0, bounce = 0, weather = 0, wx = 0, wy = 0, wz = 0;
     };
     void step (const Drive& d, float dt);
+    void addGrain (float pan, float wear, float len, float shift, int kind, bool rev);
 
 private:
+    struct Splinter { float x, y, len, life, wear, shift; int kind; bool rev; };
+    std::vector<Splinter> splinters;
     void render();
-    juce::Image img;
+    juce::Image img, prev, ghosts[4];
+    int ghostIdx = 0;
+    float ghostTimer = 0, flicker = 0, humRoll = 0;
     juce::Path deckle;
     float t = 0, stutT = 0, stutHold = 0, ripple = 0, pal = 0;
     Drive d;
     juce::Random rng { 77 };
     int lowW = 232, lowH = 232;
+};
+
+class WeatherPanel : public juce::Component
+{
+public:
+    explicit WeatherPanel (juce::AudioProcessorValueTreeState&);
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void setForecast (const juce::String& f) { if (f != forecast) { forecast = f; repaint(); } }
+    bool getForecastEmpty() const { return forecast.isEmpty(); }
+private:
+    std::vector<std::unique_ptr<Knob>> knobs;
+    juce::StringArray captions;
+    juce::String forecast;
+};
+
+// an underlined serif word that does something when clicked
+class InkButton : public juce::Component
+{
+public:
+    InkButton (juce::String t, std::function<void()> f) : text (std::move (t)), onClick (std::move (f)) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    void paint (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override { if (onClick) onClick(); }
+    juce::String text;
+    std::function<void()> onClick;
+    bool selected = false, loud = false;
+};
+
+class BlueRoomPanel : public juce::Component
+{
+public:
+    explicit BlueRoomPanel (pw::BlueHost&);
+    juce::String title { "Blue Room" }, subtitle { "it listens, keeps your playing, and splices it back to you" };
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void pushLog (const juce::String& line);
+    void refresh();
+private:
+    pw::BlueHost& proc;
+    std::vector<std::unique_ptr<Knob>> knobs, damage;
+    std::vector<std::unique_ptr<Pill>> pills;
+    std::vector<std::unique_ptr<InkButton>> presets;
+    std::unique_ptr<InkButton> putBack, panic;
+    juce::StringArray log;
+    juce::Rectangle<int> damageCap, presetCap, logArea;
 };
 
 class VUMeter : public juce::Component
@@ -137,6 +188,8 @@ public:
     void resized() override;
     void mouseDown (const juce::MouseEvent&) override;
     void tick() { timerCallback(); } // used by the offline UI snapshot test
+    void showWeather (bool b) { weatherOpen = b; weatherPanel.setVisible (b); repaint(); }
+    void showBlue (bool b) { blueOpen = b; bluePanel.setVisible (b); repaint(); }
 
 private:
     void timerCallback() override;
@@ -152,6 +205,14 @@ private:
     ui::InkArt art;
     ui::VUMeter vuPre { "PRE" }, vuOut { "OUT" };
     ui::Scope scope;
+    ui::WeatherPanel weatherPanel;
+    bool weatherOpen = false;
+    juce::Rectangle<int> weatherLink, blueLink;
+    ui::BlueRoomPanel bluePanel;
+    bool blueOpen = false;
+    int lastSerial = 0, lastEvent = 0;
+    juce::String describeIntent();
+    float forecastTimer = 0;
     juce::Image grain;
     juce::Rectangle<int> presetBar, leftArrow, rightArrow, bottomPanel;
     struct Heading { juce::String text; juce::Point<int> pos; float size; };

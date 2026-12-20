@@ -77,6 +77,7 @@ struct Preamp424
     float master = 0.7f;      // 0..1 (A taper)
     float octa = 0.0f;        // rectifier blend before stage 2
     float starve = 0.0f;      // bias-starve / sag / blocking
+    float battery = 0.0f;     // dying adapter: regulator drops out -> rails shrink + 120 Hz ripple
     float inputVolts = 0.6f;  // volts per digital full scale at the DI
 
     void prepare (double osRate)
@@ -115,7 +116,14 @@ struct Preamp424
     float process (float x)
     {
         // supply sag + starve: rails shrink with sustained level
-        const float rail = 3.6f * (1.0f - 0.55f * starve * juce::jmin (1.0f, sag));
+        float rail = 3.6f * (1.0f - 0.55f * starve * juce::jmin (1.0f, sag));
+        if (battery > 0.001f)
+        {
+            ripPh += 120.0 / osr; ripPh -= std::floor (ripPh);
+            const float rip = (float) std::abs (std::sin (juce::MathConstants<double>::pi * ripPh)); // full-wave rectified
+            rail *= (1.0f - 0.62f * battery * (0.55f + 0.45f * juce::jmin (1.0f, sag))) * (1.0f - 0.22f * battery * (1.0f - rip));
+            rail = juce::jmax (0.12f, rail);
+        }
         const float asym = 1.0f + 0.12f + 0.25f * starve; // positive swing larger than negative
         c1.hi = rail * asym * 0.95f; c1.lo = -rail * 0.95f;
         c2.hi = rail;                c2.lo = -rail * asym;   // stage 2 is inverting -> skew flips
@@ -177,6 +185,7 @@ private:
     OnePoleLP opLP;
     float lastLow = -99.0f, lastHigh = -99.0f;
     float vBlock = 0.0f, sag = 0.0f, env = 0.0f;
+    double ripPh = 0.0;
     float blockAtt = 0.0f, blockRel = 0.0f, sagRel = 0.0f, envRel = 0.0f;
 };
 
