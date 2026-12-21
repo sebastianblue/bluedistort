@@ -9,17 +9,17 @@ const std::vector<Preset>& presets()
     static const std::vector<Preset> p = {
         { "Clean Line",        "CLEAN.CFG",    { {"loss",0.12f}, {"speed",0.5f}, {"mode",0}, {"packets",0.0f} } },
         { "128 kbps",          "128K.CFG",     { {"loss",0.42f}, {"speed",0.5f} } },
-        { "56k Modem",         "MODEM.CFG",    { {"loss",0.8f}, {"speed",0.5f}, {"bw",4200.0f}, {"packets",0.04f}, {"burst",0.2f}, {"pmode",2}, {"out",2.0f} } },
-        { "Voicemail",         "VMAIL.CFG",    { {"loss",0.9f}, {"speed",0.75f}, {"bw",3400.0f}, {"lowcut",300.0f}, {"weight",-0.3f}, {"packets",0.07f}, {"burst",0.25f}, {"out",4.0f} } },
+        { "56k Modem",         "MODEM.CFG",    { {"loss",0.8f}, {"speed",0.5f}, {"bw",4200.0f}, {"packets",0.04f}, {"burst",0.2f}, {"pmode",2} } },
+        { "Voicemail",         "VMAIL.CFG",    { {"loss",0.9f}, {"speed",0.75f}, {"bw",3400.0f}, {"lowcut",300.0f}, {"weight",-0.3f}, {"packets",0.07f}, {"burst",0.25f}, {"out",0.3f} } },
         { "Video Call Freeze", "VIDCALL.CFG",  { {"loss",0.62f}, {"speed",0.75f}, {"packets",0.28f}, {"burst",0.7f}, {"pmode",1}, {"bw",7000.0f} } },
-        { "Bad Wi-Fi",         "WIFI.CFG",     { {"loss",0.5f}, {"packets",0.35f}, {"burst",0.45f}, {"pmode",0} } },
+        { "Bad Wi-Fi",         "WIFI.CFG",     { {"loss",0.5f}, {"packets",0.35f}, {"burst",0.45f}, {"pmode",0}, {"out",1.4f} } },
         { "Inverse Ghost",     "GHOST.CFG",    { {"loss",0.72f}, {"mode",1}, {"verb",0.3f}, {"vsize",0.7f}, {"out",2.0f} } },
         { "Jitter Water",      "JITTER.CFG",   { {"loss",0.55f}, {"mode",2}, {"speed",0.25f} } },
-        { "Slow Smear",        "SMEAR.CFG",    { {"loss",0.78f}, {"speed",0.0f}, {"verb",0.45f}, {"vsize",0.85f} } },
+        { "Slow Smear",        "SMEAR.CFG",    { {"loss",0.78f}, {"speed",0.0f}, {"verb",0.45f}, {"vsize",0.85f}, {"out",0.8f} } },
         { "Dark Stream",       "DARK.CFG",     { {"loss",0.7f}, {"weight",-1.0f}, {"speed",0.25f} } },
         { "Ringtone 1999",     "RING99.CFG",   { {"loss",0.85f}, {"weight",1.0f}, {"lowcut",450.0f}, {"speed",1.0f}, {"out",3.0f} } },
-        { "Room Upload",       "UPLOAD.CFG",   { {"loss",0.66f}, {"speed",0.25f}, {"verb",0.7f}, {"vsize",0.6f}, {"packets",0.1f}, {"pmode",2}, {"burst",0.5f} } },
-        { "Half Here",         "HALF.CFG",     { {"loss",0.75f}, {"mode",2}, {"packets",0.15f}, {"pmode",2}, {"mix",0.5f} } },
+        { "Room Upload",       "UPLOAD.CFG",   { {"loss",0.66f}, {"speed",0.25f}, {"verb",0.7f}, {"vsize",0.6f}, {"packets",0.1f}, {"pmode",2}, {"burst",0.5f}, {"out",0.8f} } },
+        { "Half Here",         "HALF.CFG",     { {"loss",0.75f}, {"mode",2}, {"packets",0.15f}, {"pmode",2}, {"mix",0.5f}, {"out",1.0f} } },
     };
     return p;
 }
