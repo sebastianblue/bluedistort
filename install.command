@@ -1,13 +1,13 @@
 #!/bin/bash
-# Sebastian Blue installer: builds (if needed) and installs Porta Warp and Blue Room for Logic Pro.
+# Sebastian Blue installer: builds (if needed) and installs Porta Warp, Blue Room and Buffering for Logic Pro.
 set -e
 cd "$(dirname "$0")"
 
 DEST="$HOME/Library/Audio/Plug-Ins/Components"
-echo "== Sebastian Blue plugins: Porta Warp + Blue Room =="
+echo "== Sebastian Blue plugins: Porta Warp + Blue Room + Buffering =="
 
 need_build=0
-for C in "Porta Warp" "Blue Room"; do
+for C in "Porta Warp" "Blue Room" "Buffering"; do
   [ -d "prebuilt/$C.component" ] || need_build=1
 done
 if [ $need_build = 1 ] || [ -d build ]; then
@@ -37,6 +37,7 @@ install_one () {
 }
 install_one "Porta Warp" PortaWarp
 install_one "Blue Room" BlueRoom
+install_one "Buffering" Buffering
 
 echo "-> Refreshing the Audio Unit cache"
 killall -9 AudioComponentRegistrar >/dev/null 2>&1 || true
@@ -44,8 +45,8 @@ sleep 2
 
 echo "-> Validating"
 ok=1
-for code in "PWrp" "BRom"; do
+for code in "PWrp" "BRom" "Bufr"; do
   if auval -v aufx $code Seho 2>&1 | grep -q "AU VALIDATION SUCCEEDED"; then echo "   $code: passed"; else echo "   $code: auval did not pass (run: auval -v aufx $code Seho)"; ok=0; fi
 done
-[ $ok = 1 ] && echo "OK. Restart Logic, then look under Audio Units > Sebastian Blue > Porta Warp / Blue Room."
+[ $ok = 1 ] && echo "OK. Restart Logic, then look under Audio Units > Sebastian Blue > Porta Warp / Blue Room / Buffering."
 read -n1 -p "Press any key to close..."

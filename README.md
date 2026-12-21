@@ -10,14 +10,15 @@ The centre artwork is generated live from the audio. It flows with your playing,
 
 **Download (prebuilt, no compiler needed):** https://sebastianblue.github.io/bluedistort/ · **Build study** (research, tests, pictures): https://sebastianblue.github.io/bluedistort/build-study.html
 
-This repo builds two Audio Units:
+This repo builds three Audio Units:
 
 - **Porta Warp**: the four-track machine described below, with the Weather layer and a Blue Room card built in.
 - **Blue Room**: the grain partner on its own, for any track.
+- **Buffering**: a perceptual codec running over a bad network, in a 1995 desktop window ([below](#buffering)).
 
 ## Install
 
-Double-click **`install.command`**. It builds both plugins if needed, installs them to `~/Library/Audio/Plug-Ins/Components`, refreshes the Audio Unit cache and runs `auval` on each. Then restart Logic and look under **Audio Units → Sebastian Blue → Porta Warp / Blue Room**.
+Double-click **`install.command`**. It builds all three plugins if needed, installs them to `~/Library/Audio/Plug-Ins/Components`, refreshes the Audio Unit cache and runs `auval` on each. Then restart Logic and look under **Audio Units → Sebastian Blue → Porta Warp / Blue Room / Buffering**.
 
 Building needs the Xcode Command Line Tools and CMake (`brew install cmake ninja`). JUCE 8.0.13 is downloaded automatically on first build.
 
@@ -45,6 +46,21 @@ A port of Sebastian Blue's Music 220A project [Blue Room, Live](https://ccrma.st
 
 Porta Jag · 12-Bit Childhood · Bakersfield Fuzz · Bossa Chorus · Ghost Organ · Velcro Starve · Stutter Tape · Warped Baritone · Dying Battery · Palimpsest · Snagged C90 · Fourth Generation · Storm Front · Feedback Hymn · Blue Room · Tape Eater · Seasick Splices · Clean DI. All are level-matched to within about 1 dB RMS.
 
+## Buffering
+
+![Buffering](docs/buffering.png)
+
+A codec-artifact effect, built from how transform encoders actually work. The window is a 1995 desktop, so the meters show what the codec is doing:
+
+- **The codec.** Sine-windowed MDCT with 50% overlap (perfect reconstruction checked to −135 dB), Bark-band energies, a spreading function and a masking threshold per band. A bit-rate loop raises one global step size until each frame fits its bit budget, like an MP3 encoder's inner loop. The quantizer has a dead zone, so quiet bins drop out and leave the swirling "birdie" holes. The encoder lowpass follows the bit rate (about 16 kHz at 128 kbps, 4 kHz at 8 kbps).
+- **Loss** sets the bit rate, from 320 kbps down to 6 kbps. **Speed** sets the frame size, 2048 down to 128 samples: slow smears, fast garbles. **Weighting** decides whether the highs or the lows go first.
+- **Mode.** Standard plays what the codec keeps. Inverse plays only what it threw away. Jitter rotates each coefficient into its neighbour by a slowly wandering angle, like a drifting clock.
+- **Network.** A Gilbert–Elliott two-state channel decides every ~20 ms packet. **Burst** sets how long the bad patches last. A lost packet can **Drop** (silence), **Repeat** (the same frame again, which buzzes) or **Conceal** (the last frame fades out with scrambled signs). **Freeze** holds the spectrum as a drone.
+- **Room** is a small FDN placed before the codec, so its tail breaks up too.
+- Latency is two frames (5 to 85 ms at 48 kHz, depending on Speed) and is reported to Logic. At a 32-sample buffer, the worst single callback uses 19% of its deadline.
+
+Presets: Clean Line · 128 kbps · 56k Modem · Voicemail · Video Call Freeze · Bad Wi-Fi · Inverse Ghost · Jitter Water · Slow Smear · Dark Stream · Ringtone 1999 · Room Upload · Half Here. To find them, use **Go** on the taskbar, **File**, the Presets icon, or **< Back / Next >**.
+
 ## Development
 
 ```bash
@@ -54,6 +70,10 @@ cmake --build build
 ./build/RenderTest /tmp shot 0     # snapshots the editor to PNG (add `weather` or `blue` to open a card)
 ./build/RenderTest /tmp blue 14    # 30 s at 128-sample blocks: prints every Blue Room decision, grains/s, CPU
 ./build/RenderTest /tmp demo       # every preset on one phrase, 6.5 s each
+./build/BufferingTest /tmp null     # MDCT round trip and Loss-0 residue for every frame size
+./build/BufferingTest /tmp presets  # renders every Buffering preset, prints level / NaN / CPU / kbps / packets
+./build/BufferingTest /tmp rt       # worst callback vs deadline at 32/64/128-sample buffers
+./build/BufferingTest /tmp shot 4   # snapshots the Buffering window
 ```
 
 ## References
@@ -64,6 +84,7 @@ cmake --build build
 - C. Raffel & J. O. Smith, "Practical Modeling of Bucket-Brigade Device Circuits", DAFx-10
 - J. Dattorro, "Effect Design Part 1: Reverberator and Other Filters", J. AES 1997
 - Bilbao, Esqueda, Parker & Välimäki, "Antiderivative Antialiasing for Memoryless Nonlinearities", IEEE SPL 2017
+- ISO/IEC 11172-3 (MPEG-1 Layer III) psychoacoustic model and rate loop; Princen & Bradley, "Analysis/Synthesis Filter Bank Design Based on Time Domain Aliasing Cancellation", IEEE TASSP 1986; Zwicker & Terhardt Bark scale; Gilbert 1960 / Elliott 1963 burst-error channel
 - ElectroSmash Boss CE-2 analysis; dbx 122/124 manual; Chase Bliss MOOD MkII manual; DigiTech Drop manual
 
-Porta Warp is an independent project. It is not affiliated with or endorsed by TASCAM/TEAC, Boss/Roland, dbx, Nudist Audio, or any artist named here. Product names are used only to describe what was studied.
+Porta Warp is an independent project. It is not affiliated with or endorsed by TASCAM/TEAC, Boss/Roland, dbx, Nudist Audio, Goodhertz, Chase Bliss, Microsoft, or any artist named here. Product names are used only to describe what was studied.
