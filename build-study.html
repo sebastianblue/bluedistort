@@ -75,7 +75,7 @@ header{flex-wrap:wrap}
 </div>
 
 <nav class="toc" aria-label="Contents">
-<a href="#brief">01 Brief</a><a href="#chain">02 Signal chain</a><a href="#research">03 Research</a><a href="#weather">04 The Weather</a><a href="#blueroom">05 Blue Room</a><a href="#ui">06 The print</a><a href="#build">07 Build and tests</a><a href="#log">08 What broke</a><a href="#credits">09 Credits</a>
+<a href="#brief">01 Brief</a><a href="#chain">02 Signal chain</a><a href="#research">03 Research</a><a href="#weather">04 The Weather</a><a href="#blueroom">05 Blue Room</a><a href="#buffering">06 Buffering</a><a href="#ui">07 The print</a><a href="#build">08 Build and tests</a><a href="#log">09 What broke</a><a href="#credits">10 Credits</a>
 </nav>
 
 <section id="brief">
@@ -174,8 +174,20 @@ header{flex-wrap:wrap}
 </div>
 </section>
 
+<section id="buffering">
+<div class="side"><div class="meta n">06</div><h3>Buffering: a codec you can hear</h3></div>
+<div>
+<p>The fourth plugin started from a request for a lossy-codec effect, in the spirit of the data-compression plugins and pedals people use for this. It doesn't copy any of them. The signal goes through a working transform codec, built the way MP3 and AAC encoders are, and then over a simulated network.</p>
+<h4>The encoder</h4><p>A sine-windowed MDCT with 50% overlap, computed with one complex FFT per frame. The round trip nulls to −135 dB. The coefficients are grouped into Bark bands. A spreading function (−27 dB/Bark below a masker, −15 dB/Bark above) gives a masking threshold for each band, and each band's step size is set so its quantization noise sits at that threshold. A rate loop then raises one global gain until the frame fits its bit budget, like the inner loop of an MP3 encoder. The gain carries over from frame to frame, so the holes wander. Quiet bins fall into the quantizer's dead zone and leave the swirling "birdies". The encoder's lowpass follows the bit rate, the way real encoders choose one.</p>
+<h4>The controls</h4><p>Loss is the bit rate, from 320 down to 6 kbps. Speed is the frame size, from 2048 down to 128 samples, so it trades pre-echo smear for garble. Weighting tilts the threshold so the highs or the lows go first. Inverse subtracts what was kept and plays only the error. Jitter rotates each coefficient into its neighbour by a slowly wandering angle, which sounds like a clock that won't hold still.</p>
+<h4>The network</h4><p>Packets are about 20 ms long. A Gilbert–Elliott two-state channel decides whether each one arrives. Packet loss sets the long-run loss rate and Burst sets how long a bad patch lasts. A lost packet can drop to silence, repeat the last frame (it buzzes at the frame rate, like a frozen video call), or be concealed: the last frame fades out with scrambled signs. Freeze holds the spectrum and re-rolls the signs every frame, so it drones instead of buzzing.</p>
+<figure><img src="Buffering.jpg" alt="The Buffering window: codec and network trackbars, a segmented spectrum showing kept energy in green and discarded energy in dark red, a packet history strip and a status bar"><figcaption>The window is a 1995 desktop. The spectrum shows kept energy in green and discarded energy in dark red, with the encoder cutoff in yellow. The strip shows the last 64 packets. The status bar shows the bit rate the encoder actually spent. The bin on the desktop fills with lost packets.</figcaption></figure>
+<p>Latency is two frames (5 to 85 ms at 48 kHz) and is reported to the host. At a 32-sample buffer, the worst single callback uses 19% of its deadline. All 13 presets sit within about 2 dB RMS of each other.</p>
+</div>
+</section>
+
 <section id="ui">
-<div class="side"><div class="meta n">06</div><h3>The print</h3></div>
+<div class="side"><div class="meta n">07</div><h3>The print</h3></div>
 <div>
 <p>The interface takes after Nudistort: warm paper, serif type and one large artwork at the centre. Here the artwork is generative and responds to the audio. It is domain-warped noise drawn as colour bands with ink contours, redrawn 30 times a second from the plugin's state.</p>
 <p>Each control leaves a mark on the print. Clock pixelates it. Room makes it smear. The send loop adds video feedback. Palimpsest shows older frames through. Side B mirrors it. Battery flickers and rolls hum bars. Snag tears rows. Bounce smears and yellows it with each generation. The knobs are drawn in ink with watercolour arcs. The faders copy the 424. The VU meters use real ballistics.</p>
@@ -183,7 +195,7 @@ header{flex-wrap:wrap}
 </section>
 
 <section id="build">
-<div class="side"><div class="meta n">07</div><h3>Build and tests</h3></div>
+<div class="side"><div class="meta n">08</div><h3>Build and tests</h3></div>
 <div>
 <p>Both plugins are C++ on <strong>JUCE 8.0.13</strong>, built with CMake and Ninja using only Apple's Command Line Tools (no Xcode). The builds are universal (arm64 + x86_64) for macOS 11+. They are ad hoc signed and checked with Apple's <code>auval</code> on every build.</p>
 <p>An offline harness drives the actual plugin code without a DAW. It renders every preset with a synthetic plucked-guitar DI and reports peak, RMS, NaNs, DC and CPU time. It isolates single modules, sweeps the hysteresis with a sine, prints what Blue Room decides over 30 seconds at Logic-sized 128-sample blocks, and saves the screenshots on this page.</p>
@@ -198,7 +210,7 @@ header{flex-wrap:wrap}
 </section>
 
 <section id="log">
-<div class="side"><div class="meta n">08</div><h3>What broke, and the fix</h3></div>
+<div class="side"><div class="meta n">09</div><h3>What broke, and the fix</h3></div>
 <div>
 <ol class="log">
 <li><strong>Silence after the first render.</strong> A head-gap filter was set above Nyquist and went unstable. Every filter now clamps its cutoff to 0.45 × the sample rate.</li>
@@ -215,7 +227,7 @@ header{flex-wrap:wrap}
 </section>
 
 <section id="credits">
-<div class="side"><div class="meta n">09</div><h3>Credits</h3></div>
+<div class="side"><div class="meta n">10</div><h3>Credits</h3></div>
 <div>
 <p>Designed and directed by Sebastian Blue. Blue Room comes from Sebastian's Music 220A final project at Stanford's CCRMA. Code written with Claude Code (Anthropic). The models build on published work by Jatin Chowdhury (ChowTape), Colin Raffel and Julius O. Smith (BBD), Jon Dattorro (plate), and Parker, Zavalishin and Le Bihan (antiderivative anti-aliasing), plus the Tascam and Boss service documentation. Nudistort, Mk.gee and Junior Mesa were the sound and look being chased. Nothing from them was copied.</p>
 <p><a href="https://github.com/sebastianblue/bluedistort">Source on GitHub ↗</a></p>

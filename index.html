@@ -81,10 +81,13 @@ audio{width:100%;margin:12px 0}
 footer{color:var(--blue);padding:18px 0 30px;border-top:3px solid}
 #blueroom{display:grid;grid-template-columns:1fr 1fr;gap:3vw;align-items:center;border-top:3px solid var(--blue);padding:24px 0 30px}
 #blueroom .panel{height:clamp(300px,34vw,520px);margin:0;background:#dfe3ee}
+#buffering{display:grid;grid-template-columns:1fr 1fr;gap:3vw;align-items:center;border-top:3px solid var(--blue);padding:24px 0 30px}
+#buffering .panel{height:clamp(300px,34vw,520px);margin:0;background:#008080}
+#buffering .panel img{object-fit:contain}
 @media(min-width:761px) and (max-width:1100px){.intro{min-height:4.26em}.spec{min-height:2.9em}}
 @media(max-width:760px){
 body{max-width:620px}
-#blueroom{grid-template-columns:1fr}
+#blueroom,#buffering{grid-template-columns:1fr}
 #setup div{grid-template-columns:auto}
 .hosts nav{gap:6px 16px}
 header{flex-wrap:wrap;padding:22px 0 14px}
@@ -143,13 +146,13 @@ h1{font-size:clamp(32px,10.4vw,55px)}
 <h2>Porta Warp</h2>
 <p class="intro">Drive a four-track cassette preamp, wear down the tape, and let the weather in. Includes Blue Room, a grain partner that answers your playing.</p>
 <a class="panel" href="Porta-Warp.jpg" aria-label="Enlarge Porta Warp interface"><img src="Porta-Warp.jpg" alt="Porta Warp: paper interface with ink knobs and a generative print in the centre"></a>
-<a class="action" href="Sebastian-Blue-Plugins-AU.zip" download>Download for Mac <small>ZIP · 16 MB</small><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg></a>
+<a class="action" href="Sebastian-Blue-Plugins-AU.zip" download>Download for Mac <small>ZIP · 24 MB</small><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg></a>
 <p class="spec">macOS 11+ · Apple silicon and Intel · Prebuilt AU · 18 presets</p>
 <details>
 <summary>Install on Mac</summary>
 <ol><li>Quit your DAW and unzip the download. The components are ad hoc signed and have no Apple notarization.</li>
-<li>Double-click <code>Install.command</code>. It installs <strong>Porta Warp</strong> and <strong>Blue Room</strong> and validates both. To do it by hand, copy both <code>.component</code> folders into <code>~/Library/Audio/Plug-Ins/Components/</code>.</li>
-<li>Reopen your DAW and add either one to an audio track. <a href="#setup">Host instructions are below</a>.</li></ol>
+<li>Double-click <code>Install.command</code>. It installs <strong>Porta Warp</strong>, <strong>Blue Room</strong> and <strong>Buffering</strong> and validates each. To do it by hand, copy the <code>.component</code> folders into <code>~/Library/Audio/Plug-Ins/Components/</code>.</li>
+<li>Reopen your DAW and add any of them to an audio track. <a href="#setup">Host instructions are below</a>.</li></ol>
 <p><a href="SHA256SUMS">SHA-256 checksums</a> · <a href="https://github.com/sebastianblue/bluedistort/archive/refs/heads/main.zip">Source ZIP</a> (build with <code>install.command</code>, needs CMake)</p>
 </details>
 <div class="extra">
@@ -166,17 +169,33 @@ h1{font-size:clamp(32px,10.4vw,55px)}
 <h2>Blue Room</h2>
 <p class="intro">A live splicing partner. It listens, cuts your playing into note-sized grains, and plays them back as you go. It holds notes as clouds, shatters attacks, echoes phrases and answers with something you forgot you played.</p>
 <p class="spec">From the Music 220A project <a href="https://ccrma.stanford.edu/~seb/220a/fp/live.html">Blue Room, Live ↗</a>. It is in the same download as Porta Warp and also built into Porta Warp. Presets: Clean, Church, Bad radio, Tape eater, Seasick, Gun.</p>
-<a class="action" href="Sebastian-Blue-Plugins-AU.zip" download>Download for Mac <small>Same ZIP · 16 MB</small><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg></a>
+<a class="action" href="Sebastian-Blue-Plugins-AU.zip" download>Download for Mac <small>Same ZIP · 24 MB</small><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg></a>
 <div class="links" style="margin-top:14px"><a href="build-study.html#blueroom">How the ear and the mind work →</a></div>
 </div>
 <a class="panel" href="Blue-Room.jpg" aria-label="Enlarge Blue Room interface"><img src="Blue-Room.jpg" alt="Blue Room plugin: a wide generative print above nerve, room, shimmer and damage controls, with a log of what it decided"></a>
 </section>
+<section id="buffering" aria-label="Buffering">
+<a class="panel" href="Buffering.jpg" aria-label="Enlarge Buffering interface"><img src="Buffering.jpg" alt="Buffering: a 1995-style desktop window with trackbars for loss, speed and packet loss, a green segmented spectrum, a packet history strip and a taskbar"></a>
+<div class="br-text">
+<div class="row meta"><span class="model">Audio Unit / 04</span><span>v1.0.0</span></div>
+<h2>Buffering</h2>
+<p class="intro">Your sound through a real transform codec, then over a bad network. Starve the bit rate, hear only what got thrown away, or let packets go missing in bursts. All in a window from 1995.</p>
+<p class="spec">MDCT, masking threshold and bit-rate loop. Standard, Inverse and Jitter modes. Drop, Repeat or Conceal for lost packets. Freeze and a room before the codec. 13 presets, from Clean Line to 56k Modem, Voicemail and Video Call Freeze.</p>
+<a class="action" href="Buffering-AU.zip" download>Download for Mac <small>ZIP · 8 MB</small><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg></a>
+<div class="extra" style="margin-top:14px">
+<div class="row meta"><span>Dry + 13 presets</span><a href="Buffering-Demo.mp3" download>Save MP3 ↓</a></div>
+<audio controls preload="metadata" src="Buffering-Demo.mp3" aria-label="Buffering demo"></audio>
+<p class="spec">Dry, then 6 seconds each: Clean Line, 128 kbps, 56k Modem, Voicemail, Video Call Freeze, Bad Wi-Fi, Inverse Ghost, Jitter Water, Slow Smear, Dark Stream, Ringtone 1999, Room Upload, Half Here. Also in the all-plugins ZIP.</p>
+<div class="links"><a href="build-study.html#buffering">How the codec works →</a><a href="https://github.com/sebastianblue/bluedistort/tree/main/Source/Buffering">Browse source ↗</a></div>
+</div>
+</div>
+</section>
 <section id="setup" aria-label="Using the plug-ins">
 <h2>On your track</h2>
-<div id="ableton"><h3>Ableton Live</h3><p>In Live 12, open Settings → Plug-Ins and enable Audio Units v2. Select an audio track, press ⌘F and search for <strong>Brackish II</strong>, <strong>Porta Warp</strong> or <strong>Blue Room</strong>. Double-click the AU result. If it’s missing, rescan in Plug-Ins. <a href="https://help.ableton.com/hc/en-us/articles/209068929-Using-AU-and-VST-plug-ins-on-macOS">Ableton guide ↗</a></p></div>
+<div id="ableton"><h3>Ableton Live</h3><p>In Live 12, open Settings → Plug-Ins and enable Audio Units v2. Select an audio track, press ⌘F and search for <strong>Brackish II</strong>, <strong>Porta Warp</strong>, <strong>Blue Room</strong> or <strong>Buffering</strong>. Double-click the AU result. If it’s missing, rescan in Plug-Ins. <a href="https://help.ableton.com/hc/en-us/articles/209068929-Using-AU-and-VST-plug-ins-on-macOS">Ableton guide ↗</a></p></div>
 <div id="logic"><h3>Logic Pro</h3><p>On your guitar channel strip, choose Audio FX → Audio Units → Sebastian Blue. Pick any of the effects. For a single guitar input, try Mono → Stereo when available.</p></div>
 <div id="other"><h3>Other DAWs</h3><p>In GarageBand, MainStage or REAPER on Mac, look for Sebastian Blue in the Audio Units effects list. These builds require a Mac host with AUv2 support. Windows and VST3-only hosts need a different build.</p></div>
-<p class="spec">Brackish II and Porta Warp 1.0 loaded in Live 12.2.7 on Mac. Porta Warp 1.1 and Blue Room pass Apple’s auval. Separate stereo render tests passed at 44.1, 48 and 96 kHz. Other hosts are unverified.</p>
+<p class="spec">Brackish II and Porta Warp 1.0 loaded in Live 12.2.7 on Mac. Porta Warp, Blue Room and Buffering pass Apple’s auval. Separate stereo render tests passed at 44.1, 48 and 96 kHz. Other hosts are unverified.</p>
 </section>
 <footer><span>Sebastian Blue / bluedistort</span><a href="https://github.com/sebastianblue/bluedistort/issues">Report a problem ↗</a></footer>
 <script>
