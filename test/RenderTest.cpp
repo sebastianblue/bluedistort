@@ -6,6 +6,7 @@
 #undef createPluginFilter
 #include <cstdio>
 #include <chrono>
+#include <algorithm>
 
 static void makeGuitar (juce::AudioBuffer<float>& b, double sr)
 {
@@ -60,6 +61,95 @@ int main (int argc, char** argv)
         juce::File f (juce::String (argv[1]) + "/ui_" + juce::String (argv[3]) + (argc > 4 ? (blue ? "_b" : "_w") : "") + ".png"); f.deleteFile();
         juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
         std::printf ("wrote %s\n", f.getFullPathName().toRawUTF8());
+        return 0;
+    }
+    if (argc > 2 && juce::String (argv[2]) == "conv")
+    {
+        // SpreadConv must match juce::dsp::Convolution (Latency 512, Normalise::yes) sample for sample
+        const double hsr = 24000.0; const int blk = 34, len = (int) (hsr * 8);
+        juce::Random r (7);
+        juce::AudioBuffer<float> ir (2, (int) (hsr * 3.7));
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < ir.getNumSamples(); ++i) ir.setSample (c, i, (r.nextFloat() * 2 - 1) * std::exp (-3.0f * (float) i / (float) hsr));
+        juce::AudioBuffer<float> norm (ir);
+        float mx = 0; for (int c = 0; c < 2; ++c) { float s = 0; for (int i = 0; i < norm.getNumSamples(); ++i) s += norm.getSample (c, i) * norm.getSample (c, i); mx = std::max (mx, s); }
+        norm.applyGain (0.125f / std::sqrt (mx));
+        juce::dsp::Convolution jc { juce::dsp::Convolution::Latency { 512 } };
+        jc.prepare ({ hsr, (juce::uint32) blk, 2 });
+        jc.loadImpulseResponse (juce::AudioBuffer<float> (ir), hsr, juce::dsp::Convolution::Stereo::yes, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::yes);
+        juce::Thread::sleep (1500);
+        pw::SpreadConv sc; sc.prepare (norm);
+        juce::AudioBuffer<float> a (2, len), b (2, len);
+        for (int c = 0; c < 2; ++c) for (int i = 0; i < len; ++i) a.setSample (c, i, (i / 2400) % 3 == 0 ? (r.nextFloat() * 2 - 1) * 0.5f : 0.0f);
+        b.makeCopyOf (a);
+        juce::Random sizes (11);
+        for (int pos = 0; pos < len;)
+        {
+            const int n = std::min (len - pos, 1 + sizes.nextInt (blk));
+            float* pa[2] = { a.getWritePointer (0, pos), a.getWritePointer (1, pos) };
+            juce::dsp::AudioBlock<float> ab (pa, 2, (size_t) n);
+            jc.process (juce::dsp::ProcessContextReplacing<float> (ab));
+            sc.process (b.getWritePointer (0, pos), b.getWritePointer (1, pos), n);
+            pos += n;
+        }
+        double e = 0, ref = 0; const int from = (int) (hsr * 2);
+        for (int c = 0; c < 2; ++c) for (int i = from; i < len; ++i) { const double d = a.getSample (c, i) - b.getSample (c, i); e += d * d; ref += (double) a.getSample (c, i) * a.getSample (c, i); }
+        std::printf ("juce latency %d  ref rms %.4f  diff %.1f dB below signal\n", jc.getLatency(), std::sqrt (ref / (2.0 * (len - from))), 10 * std::log10 (ref / std::max (e, 1e-30)));
+        return 0;
+    }
+    if (argc > 2 && juce::String (argv[2]) == "rt")
+    {
+        // real-time budget: prepared like Logic (1024) but called with live-sized blocks
+        const double sr = 48000.0; const int prep = 1024;
+        const int block = argc > 3 ? juce::String (argv[3]).getIntValue() : 64;
+        const int len = (int) (sr * 20.0);
+        juce::AudioBuffer<float> in (2, len); makeGuitar (in, sr);
+        for (int k = 1; k < 3; ++k) for (int c = 0; c < 2; ++c) in.addFrom (c, k * (int) (sr * 7.0), in, c, 0, len - k * (int) (sr * 7.0));
+        const double budget = block / sr * 1e6;
+        auto run = [&] (juce::AudioProcessor& proc, const char* name)
+        {
+            proc.setPlayConfigDetails (2, 2, sr, prep);
+            proc.prepareToPlay (sr, prep);
+            juce::Thread::sleep (400);
+            juce::AudioBuffer<float> io (2, block); juce::MidiBuffer midi;
+            std::vector<double> t; t.reserve ((size_t) (len / block));
+            for (int pos = 0; pos + block <= len; pos += block)
+            {
+                for (int c = 0; c < 2; ++c) io.copyFrom (c, 0, in, c, pos, block);
+                const auto a = std::chrono::steady_clock::now();
+#ifdef BR_PROFILE
+                BRProf::reset();
+#endif
+                proc.processBlock (io, midi);
+                t.push_back (std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - a).count());
+#ifdef BR_PROFILE
+                static int shown = 0;
+                if (t.back() > budget * 0.4 && shown < 25) { ++shown; auto& q = BRProf::t;
+                    std::printf ("  spike %6.0fus @%5.2fs  analyse %5.0f (harmony %5.0f)  think %5.0f  grains %5.0f  conv %5.0f\n", t.back(), pos / sr, q[0], q[1], q[2], q[3], q[5]); }
+#endif
+            }
+            double sum = 0; for (double x : t) sum += x;
+            int over = 0, half = 0; for (double x : t) { over += x > budget; half += x > budget * 0.5; }
+            auto s2 = t; std::sort (s2.begin(), s2.end());
+            std::printf ("%-26s avg %5.1f%%  p99.9 %6.1f%%  worst %7.1f%%  >50%%: %4d  >100%%: %4d\n", name,
+                         100 * sum / (double) t.size() / budget, 100 * s2[(size_t) (s2.size() * 0.999)] / budget, 100 * s2.back() / budget, half, over);
+        };
+        std::printf ("block %d (%.0f us budget)\n", block, budget);
+        {
+            std::unique_ptr<juce::AudioProcessor> proc (createPluginFilter());
+            for (int p = 0; p < proc->getNumPrograms(); ++p)
+            {
+                proc->setCurrentProgram (p);
+                run (*proc, ("PW " + proc->getProgramName (p)).toRawUTF8());
+            }
+        }
+        {
+            std::unique_ptr<juce::AudioProcessor> proc (createBlueRoomFilter());
+            for (int p = 0; p < juce::jmax (1, proc->getNumPrograms()); ++p)
+            {
+                proc->setCurrentProgram (p);
+                run (*proc, ("BR " + proc->getProgramName (p)).toRawUTF8());
+            }
+        }
         return 0;
     }
     if (argc > 3 && juce::String (argv[2]) == "ovr")

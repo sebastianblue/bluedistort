@@ -17,6 +17,7 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(PortaWarp
+  VERSION 1.1.1
   COMPANY_NAME "Sebastian Blue"
   BUNDLE_ID "com.sebastianblue.portawarp"
   PLUGIN_MANUFACTURER_CODE Seho
@@ -72,6 +73,7 @@ target_link_libraries(PortaWarp
 
 # ---- Blue Room: the 220A splicing partner as its own plugin (shares the engine and the ink UI)
 juce_add_plugin(BlueRoom
+  VERSION 1.0.1
   COMPANY_NAME "Sebastian Blue"
   BUNDLE_ID "com.sebastianblue.blueroom"
   PLUGIN_MANUFACTURER_CODE Seho

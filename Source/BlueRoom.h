@@ -17,6 +17,18 @@
 #include <atomic>
 #include "DSP.h"
 
+#ifdef BR_PROFILE
+#include <chrono>
+struct BRProf { static inline double t[6] {}; static void reset() { for (auto& x : t) x = 0; } };
+struct BRScope { int k; std::chrono::steady_clock::time_point a = std::chrono::steady_clock::now();
+                 ~BRScope() { BRProf::t[k] += std::chrono::duration<double, std::micro> (std::chrono::steady_clock::now() - a).count(); } };
+#define BR_CAT2(a, b) a##b
+#define BR_CAT(a, b) BR_CAT2(a, b)
+#define BR_T(k) BRScope BR_CAT(brs_, __LINE__) { k }
+#else
+#define BR_T(k)
+#endif
+
 namespace pw
 {
 // ======================================================================= the ear
@@ -123,6 +135,7 @@ public:
 private:
     void analyse()
     {
+        BR_T (0);
         const int64_t e = written;
         if (e < 8192) return;
         ++frames;
@@ -181,6 +194,7 @@ private:
 
     void harmony()
     {
+        BR_T (1);
         for (int n = 0; n < 8192; ++n) bufL[(size_t) n] = ring[(size_t) ((written - 8192 + n) % cap)] * wl[(size_t) n];
         std::fill (bufL.begin() + 8192, bufL.end(), 0.0f);
         fftL.performFrequencyOnlyForwardTransform (bufL.data());
@@ -263,9 +277,139 @@ private:
 
 // convolution reverb run at half rate (the original's rooms are dark noise impulses, so
 // nothing above ~10 kHz is lost) - a quarter of the cost of a full-rate convolution
+// Small fixed-capacity list for the audio thread (never allocates).
+template <typename T, int N>
+struct FixedVec
+{
+    std::array<T, N> a {}; int n = 0;
+    void push_back (const T& v) { if (n < N) a[(size_t) n++] = v; }
+    int size() const { return n; }
+    bool empty() const { return n == 0; }
+    T* begin() { return a.data(); } T* end() { return a.data() + n; }
+    const T* begin() const { return a.data(); } const T* end() const { return a.data() + n; }
+    T& operator[] (int i) { return a[(size_t) i]; } const T& operator[] (int i) const { return a[(size_t) i]; }
+    T& front() { return a[0]; } T& back() { return a[(size_t) n - 1]; }
+    const T* front_ptr() const { return a.data(); }
+};
+
+// Uniformly partitioned stereo convolution (512-sample partitions, 512 samples latency)
+// whose frequency-domain work is spread evenly across every sample it is fed.
+// juce::dsp::Convolution does all of a partition's work in the one callback that completes it,
+// which is harmless at a 1024-sample playback buffer but blows a 64-sample live buffer's deadline.
+struct SpreadConv
+{
+    static constexpr int B = 512, N = 1024, K = N / 2 + 1;
+    juce::dsp::FFT fft { 10 };
+    int P = 1, pos = 0, done = 1, newest = 0;
+    float scale = 1.0f;
+    std::vector<float> hRe[2], hIm[2], xRe[2], xIm[2], aRe[2], aIm[2], in[2], prev[2], out[2], work;
+
+    void prepare (const juce::AudioBuffer<float>& ir)
+    {
+        const int L = ir.getNumSamples();
+        P = juce::jmax (1, (L + B - 1) / B);
+        work.assign (2 * N, 0.0f);
+        work[0] = 1.0f;
+        fft.performRealOnlyForwardTransform (work.data(), true);
+        mirror();
+        fft.performRealOnlyInverseTransform (work.data());
+        scale = std::abs (work[0]) > 1e-9f ? 1.0f / work[0] : 1.0f;
+        for (int c = 0; c < 2; ++c)
+        {
+            const int sc = juce::jmin (c, ir.getNumChannels() - 1);
+            hRe[c].assign ((size_t) (P * K), 0.0f); hIm[c] = hRe[c];
+            xRe[c] = hRe[c]; xIm[c] = hRe[c];
+            aRe[c].assign ((size_t) K, 0.0f); aIm[c] = aRe[c];
+            in[c].assign ((size_t) B, 0.0f); prev[c] = in[c]; out[c] = in[c];
+            for (int p = 0; p < P; ++p)
+            {
+                std::fill (work.begin(), work.end(), 0.0f);
+                for (int t = 0; t < B && p * B + t < L; ++t) work[(size_t) t] = ir.getSample (sc, p * B + t);
+                fft.performRealOnlyForwardTransform (work.data(), true);
+                for (int k = 0; k < K; ++k) { hRe[c][(size_t) (p * K + k)] = work[(size_t) (2 * k)]; hIm[c][(size_t) (p * K + k)] = work[(size_t) (2 * k + 1)]; }
+            }
+        }
+        pos = 0; done = 1; newest = 0;
+    }
+
+    void process (float* l, float* r, int m)
+    {
+        float* io[2] = { l, r };
+        int i = 0;
+        while (i < m)
+        {
+            const int c = juce::jmin (m - i, B - pos);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int t = 0; t < c; ++t)
+                {
+                    const float x = io[ch][i + t];
+                    io[ch][i + t] = out[ch][(size_t) (pos + t)];
+                    in[ch][(size_t) (pos + t)] = x;
+                }
+            pos += c; i += c;
+            accumulate (1 + (int) ((int64_t) (P - 1) * pos / B));
+            if (pos == B) boundary();
+        }
+    }
+
+private:
+    void mirror()
+    {
+        for (int k = K; k < N; ++k) { work[(size_t) (2 * k)] = work[(size_t) (2 * (N - k))]; work[(size_t) (2 * k + 1)] = -work[(size_t) (2 * (N - k) + 1)]; }
+    }
+
+    // add partitions [done, upTo) of the next output block: X_{j+1-k} * H_k
+    void accumulate (int upTo)
+    {
+        upTo = juce::jmin (upTo, P);
+        for (; done < upTo; ++done)
+        {
+            const int slot = (newest + 1 - done + P) % P;
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const float* hr = hRe[ch].data() + done * K; const float* hi = hIm[ch].data() + done * K;
+                const float* xr = xRe[ch].data() + slot * K; const float* xi = xIm[ch].data() + slot * K;
+                float* ar = aRe[ch].data(); float* ai = aIm[ch].data();
+                for (int k = 0; k < K; ++k)
+                {
+                    ar[k] += xr[k] * hr[k] - xi[k] * hi[k];
+                    ai[k] += xr[k] * hi[k] + xi[k] * hr[k];
+                }
+            }
+        }
+    }
+
+    void boundary()
+    {
+        accumulate (P);
+        newest = (newest + 1) % P;
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            std::copy (prev[ch].begin(), prev[ch].end(), work.begin());
+            std::copy (in[ch].begin(), in[ch].end(), work.begin() + B);
+            std::fill (work.begin() + N, work.end(), 0.0f);
+            fft.performRealOnlyForwardTransform (work.data(), true);
+            float* xr = xRe[ch].data() + newest * K; float* xi = xIm[ch].data() + newest * K;
+            const float* hr = hRe[ch].data(); const float* hi = hIm[ch].data();
+            for (int k = 0; k < K; ++k)
+            {
+                xr[k] = work[(size_t) (2 * k)]; xi[k] = work[(size_t) (2 * k + 1)];
+                work[(size_t) (2 * k)]     = aRe[ch][(size_t) k] + xr[k] * hr[k] - xi[k] * hi[k];
+                work[(size_t) (2 * k + 1)] = aIm[ch][(size_t) k] + xr[k] * hi[k] + xi[k] * hr[k];
+            }
+            mirror();
+            fft.performRealOnlyInverseTransform (work.data());
+            for (int t = 0; t < B; ++t) out[ch][(size_t) t] = work[(size_t) (B + t)] * scale;
+            prev[ch].swap (in[ch]);
+            std::fill (aRe[ch].begin(), aRe[ch].end(), 0.0f); std::fill (aIm[ch].begin(), aIm[ch].end(), 0.0f);
+        }
+        pos = 0; done = 1;
+    }
+};
+
 struct HalfRateConv
 {
-    juce::dsp::Convolution conv { juce::dsp::Convolution::Latency { 512 } }; // ~21 ms pre-delay at half rate
+    SpreadConv conv; // 512 half-rate samples latency (~21 ms pre-delay), same as before
     Biquad aa[2][2], ai[2][2];
     std::vector<float> d[2];
     int phase = 0;
@@ -274,12 +418,14 @@ struct HalfRateConv
     {
         const int half = blockSize / 2 + 2;
         d[0].assign ((size_t) half, 0.0f); d[1].assign ((size_t) half, 0.0f);
-        conv.reset();
-        conv.prepare ({ sr * 0.5, (juce::uint32) half, 2 });
         // decimate the impulse too (it is noise; plain picking every other sample keeps its envelope)
         juce::AudioBuffer<float> h (2, ir.getNumSamples() / 2);
         for (int c = 0; c < 2; ++c) for (int i = 0; i < h.getNumSamples(); ++i) h.setSample (c, i, ir.getSample (c, 2 * i));
-        conv.loadImpulseResponse (std::move (h), sr * 0.5, juce::dsp::Convolution::Stereo::yes, juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::yes);
+        // same normalisation juce::dsp::Convolution applied (Normalise::yes)
+        float mx = 0.0f;
+        for (int c = 0; c < 2; ++c) { float s = 0.0f; for (int i = 0; i < h.getNumSamples(); ++i) s += h.getSample (c, i) * h.getSample (c, i); mx = juce::jmax (mx, s); }
+        if (mx >= 1e-8f) h.applyGain (0.125f / std::sqrt (mx));
+        conv.prepare (h);
         for (int c = 0; c < 2; ++c)
         {
             aa[c][0].lowpass (0.2 * sr, 0.5412, sr); aa[c][1].lowpass (0.2 * sr, 1.3066, sr);
@@ -303,12 +449,8 @@ struct HalfRateConv
             if (ph == 0) ++m;
             ph ^= 1;
         }
-        if (m > 0)
-        {
-            float* ch[2] = { d[0].data(), d[1].data() };
-            juce::dsp::AudioBlock<float> b (ch, 2, (size_t) m);
-            conv.process (juce::dsp::ProcessContextReplacing<float> (b));
-        }
+        m = juce::jmin (m, (int) d[0].size());
+        if (m > 0) conv.process (d[0].data(), d[1].data(), m);
         int j = 0; ph = phase;
         for (int i = 0; i < n; ++i)
         {
@@ -376,7 +518,12 @@ public:
     // render a block of grains (stereo, added into outL/outR)
     void render (float* outL, float* outR, int n, const Settings& s)
     {
-        if ((int) busL.size() < n) return;
+        if ((int) busL.size() < n)
+        {
+            const int cap = (int) busL.size();
+            for (int o = 0; cap > 0 && o < n; o += cap) render (outL + o, outR + o, juce::jmin (cap, n - o), s);
+            return;
+        }
         st = s;
         ear.setMemorySeconds (s.memory);
         std::fill (busL.begin(), busL.begin() + n, 0.0f); std::fill (busR.begin(), busR.begin() + n, 0.0f);
@@ -387,8 +534,9 @@ public:
 
         // ---- grains
         int live = 0;
+        { BR_T (3);
         for (auto& g : grains)
-            if (g.active) { ++live; runGrain (g, n); }
+            if (g.active) { ++live; runGrain (g, n); } }
         liveGrains.store (live);
 
         // ---- bus: crush -> ring -> tone -> dry + room; shimmer -> HP -> long room
@@ -421,8 +569,9 @@ public:
         // room send (copies so the dry stays)
         std::copy (busL.begin(), busL.begin() + n, wetL.begin());
         std::copy (busR.begin(), busR.begin() + n, wetR.begin());
+        { BR_T (5);
         room.process (wetL.data(), wetR.data(), n);
-        shimRoom.process (shL.data(), shR.data(), n);
+        shimRoom.process (shL.data(), shR.data(), n); }
 
         // ---- master + limiter (threshold -10 dB, 12:1, 3 ms / 200 ms)
         const float aA = 1.0f - std::exp (-1.0f / (0.003f * (float) sr)), aR = 1.0f - std::exp (-1.0f / (0.2f * (float) sr));
@@ -665,7 +814,7 @@ private:
         double started = 0, until = 0, next = 0, reanchor = 0;
         int anchorId = -1; float anchorShift = 0, pan = 0;
         int curId = -1; float shift = 0;
-        std::vector<Item> items; size_t itemIdx = 0; double t0 = 0;
+        FixedVec<Item, 12> items; int itemIdx = 0; double t0 = 0;
     };
 
     BRUnit* byId (int id)
@@ -723,13 +872,13 @@ private:
         intentSerial.fetch_add (1);
     }
 
-    std::vector<Item> itemsFor (const std::vector<BRUnit*>& us, int shift, float gain, bool rev, double spacing)
+    FixedVec<Item, 12> itemsFor (const FixedVec<BRUnit*, 12>& us, int shift, float gain, bool rev, double spacing)
     {
-        std::vector<Item> out;
+        FixedVec<Item, 12> out;
         if (us.empty()) return out;
         const double a = std::pow (2.0, shift / 12.0);
-        const auto o0 = us.front()->start; const auto l = us.back()->end;
-        for (size_t k = 0; k < us.size(); ++k)
+        const auto o0 = us[0]->start; const auto l = us[us.size() - 1]->end;
+        for (int k = 0; k < us.size(); ++k)
         {
             auto* g = us[k];
             Item it;
@@ -747,6 +896,7 @@ private:
 
     void think (double now, double blockDur)
     {
+        BR_T (2);
         // listen: smoothed chroma, energy, density
         if (ear.sounding) for (int i = 0; i < 12; ++i) smChroma[(size_t) i] += (ear.chroma[i] - smChroma[(size_t) i]) * 0.02f;
         const float e = juce::jlimit (0.0f, 1.0f, (ear.rmsDb - ear.ref + 30.0f) / 30.0f) * (ear.sounding ? 1.0f : 0.0f);
@@ -906,7 +1056,7 @@ private:
                         if (s > best) { best = s; ph = u.phrase; }
                     }
                 }
-                std::vector<BRUnit*> us;
+                FixedVec<BRUnit*, 12> us;
                 for (int k = 0; k < ear.numUnits() && us.size() < 12; ++k)
                     if (ear.unit (k).phrase == ph && ear.alive (ear.unit (k))) us.push_back (&ear.unit (k));
                 if (us.empty()) continue;
@@ -924,9 +1074,9 @@ private:
                 double spacing = 0;
                 if (o == Echo && us.size() > 1)
                 {
-                    std::vector<double> iois;
-                    for (size_t k = 1; k < us.size(); ++k) iois.push_back ((double) (us[k]->start - us[k - 1]->start) / sr);
-                    std::nth_element (iois.begin(), iois.begin() + (long) iois.size() / 2, iois.end());
+                    FixedVec<double, 12> iois;
+                    for (int k = 1; k < us.size(); ++k) iois.push_back ((double) (us[k]->start - us[k - 1]->start) / sr);
+                    std::nth_element (iois.begin(), iois.begin() + iois.size() / 2, iois.end());
                     spacing = juce::jlimit (0.12, 0.7, iois[iois.size() / 2] * 1.2);
                 }
                 const bool rev = o == Answer && rnd() < 0.2;
